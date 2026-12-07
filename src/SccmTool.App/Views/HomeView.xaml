@@ -1,0 +1,84 @@
+<UserControl x:Class="SccmTool.App.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SccmTool.App">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <TextBlock Text="Ana Menü" Style="{DynamicResource H1}"/>
+            <TextBlock Style="{DynamicResource Muted}" Margin="0,0,0,14"
+                       Text="WinRM / uzak PowerShell kullanılmaz: yalnız RPC/DCOM/WMI, SCM, NetBIOS, ICMP ve ADWS (TCP 9389). LDAP / LDAPS kullanılmaz. Kimlik bilgisi sorulmaz; uygulamayı çalıştıran kullanıcının yetkisi kullanılır. İnternete çıkış yoktur."/>
+            <WrapPanel>
+                <Border Style="{DynamicResource Card}" Width="340">
+                    <StackPanel>
+                        <TextBlock Text="Bağlantı" Style="{DynamicResource H2}"/>
+                        <TextBlock Text="{Binding SiteText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Bağlan" Command="{Binding ConnectCommand}" Style="{DynamicResource PrimaryButton}"/>
+                            <Button Content="Ayarlar" Command="{Binding GoCommand}" CommandParameter="Settings"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Style="{DynamicResource Card}" Width="340">
+                    <StackPanel>
+                        <TextBlock Text="AD Verisi" Style="{DynamicResource H2}"/>
+                        <TextBlock Text="{Binding AdText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <Button Content="AD Verisi ekranı" Command="{Binding GoCommand}" CommandParameter="AdData" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{DynamicResource Card}" Width="340">
+                    <StackPanel>
+                        <TextBlock Text="Cihaz Kontrolü" Style="{DynamicResource H2}"/>
+                        <TextBlock Text="{Binding CheckText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <Button Content="Aç  (Ctrl+2)" Command="{Binding GoCommand}" CommandParameter="DeviceCheck" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{DynamicResource Card}" Width="340">
+                    <StackPanel>
+                        <TextBlock Text="SCCM Script" Style="{DynamicResource H2}"/>
+                        <TextBlock Text="{Binding ScriptText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <Button Content="Aç  (Ctrl+3)" Command="{Binding GoCommand}" CommandParameter="Scripts" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{DynamicResource Card}" Width="340">
+                    <StackPanel>
+                        <TextBlock Text="Update Parser" Style="{DynamicResource H2}"/>
+                        <TextBlock Text="{Binding ParserText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <Button Content="Aç  (Ctrl+4)" Command="{Binding GoCommand}" CommandParameter="Parser" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{DynamicResource Card}" Width="340">
+                    <StackPanel>
+                        <TextBlock Text="Task Sequence" Style="{DynamicResource H2}"/>
+                        <TextBlock Text="{Binding TsText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <Button Content="Aç  (Ctrl+5)" Command="{Binding GoCommand}" CommandParameter="TaskSequence" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{DynamicResource Card}" Width="340">
+                    <StackPanel>
+                        <TextBlock Text="Koleksiyonlar" Style="{DynamicResource H2}"/>
+                        <TextBlock Text="{Binding CollText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <Button Content="Aç  (Ctrl+6)" Command="{Binding GoCommand}" CommandParameter="Collections" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </Border>
+            </WrapPanel>
+            <Border Style="{DynamicResource Card}">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Tüm kayıtlar" Command="{Binding GoCommand}" CommandParameter="AuditLog"/>
+                        <TextBlock Text="Son işlemler (denetim kaydı)" Style="{DynamicResource H2}"/>
+                    </DockPanel>
+                    <DataGrid ItemsSource="{Binding Recent}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="320" Margin="0,6,0,0">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Zaman" Binding="{Binding Time}" Width="140"/>
+                            <DataGridTextColumn Header="Modül" Binding="{Binding Module}" Width="120"/>
+                            <DataGridTextColumn Header="Hostname" Binding="{Binding Host}" Width="140"/>
+                            <DataGridTextColumn Header="İşlem" Binding="{Binding Action}" Width="260"/>
+                            <DataGridTextColumn Header="Durum" Binding="{Binding State}" Width="60"/>
+                            <DataGridTextColumn Header="Açıklama" Binding="{Binding Text}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

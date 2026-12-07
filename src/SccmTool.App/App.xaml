@@ -1,0 +1,31 @@
+<Application x:Class="SccmTool.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SccmTool.App"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Light.xaml"/>
+                <ResourceDictionary Source="Themes/Controls.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+            <local:InverseBoolToVisConverter x:Key="InvBoolToVis"/>
+            <FontFamily x:Key="IconFont">Segoe MDL2 Assets</FontFamily>
+
+            <!-- Ekran ViewModel -> View eslemesi -->
+            <DataTemplate DataType="{x:Type local:HomeViewModel}"><local:HomeView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:DeviceCheckViewModel}"><local:DeviceCheckView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:ScriptsViewModel}"><local:ScriptsView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:ParserViewModel}"><local:ParserView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:TaskSequenceViewModel}"><local:TaskSequenceView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:UpdatesViewModel}"><local:UpdatesView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:CollectionsViewModel}"><local:CollectionsView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:ClientActionsViewModel}"><local:ClientActionsView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:AdDataViewModel}"><local:AdDataView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:AuditLogViewModel}"><local:AuditLogView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:SettingsViewModel}"><local:SettingsView/></DataTemplate>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

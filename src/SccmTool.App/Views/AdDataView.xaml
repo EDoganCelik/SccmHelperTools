@@ -1,0 +1,55 @@
+<UserControl x:Class="SccmTool.App.AdDataView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SccmTool.App">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <TextBlock Text="AD Verisi" Style="{DynamicResource H1}"/>
+            <TextBlock Text="{Binding Summary}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding Progress}" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,0"/>
+            <TextBlock Style="{DynamicResource Muted}" Margin="0,6,0,12"
+                       Text="Girilen domain / OU'ların ALTINDAKİ (alt OU'lar dahil) bilgisayar hesapları ADWS (Active Directory Web Services, TCP 9389 — PowerShell AD modülünün yolu; LDAP / LDAPS kullanılmaz) ile okunup yalnız bellekte tutulur. ADWS sunucusu boşsa domain'in DC'leri DNS'ten (SRV) bulunur ve sırayla denenir. Veri dosyaya yazılmaz, açılışta arka planda yüklenir. Kontroller AD'ye değil bu veriye bakar (kısa ad, ilk eşleşen). Bir OU hata verirse önceki verisi korunur. Last Logon = lastLogonTimestamp (~14 gün gecikmeli)."/>
+            <Border Style="{DynamicResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Domain / OU eşlemesi" Style="{DynamicResource H2}"/>
+                    <DataGrid ItemsSource="{Binding Sources}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True" Height="200" HeadersVisibility="All">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Domain (DNS adı)" Binding="{Binding Domain, UpdateSourceTrigger=PropertyChanged}" Width="220"/>
+                            <DataGridTextColumn Header="OU (DistinguishedName)" Binding="{Binding OU, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                            <DataGridTextColumn Header="ADWS sunucusu (isteğe bağlı)" Binding="{Binding Server, UpdateSourceTrigger=PropertyChanged}" Width="230"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button Content="Kaydet" Command="{Binding SaveCommand}"/>
+                        <Button Content="Kaydet ve AD Verisini Yükle" Command="{Binding SaveLoadCommand}" Style="{DynamicResource PrimaryButton}"/>
+                        <CheckBox Content="Aynı ad birden fazla domainde varsa Cihaz Kartı'nda uyar" IsChecked="{Binding ShowDuplicates}" VerticalAlignment="Center" Margin="12,0"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <Border Style="{DynamicResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="Son yükleme (OU başına)" Style="{DynamicResource H2}"/>
+                    <DataGrid ItemsSource="{Binding Status}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="220">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="180"/>
+                            <DataGridTextColumn Header="OU" Binding="{Binding OU}" Width="*"/>
+                            <DataGridTextColumn Header="Sonuç" Binding="{Binding Result}" Width="260"/>
+                            <DataGridTextColumn Header="Makine" Binding="{Binding Count}" Width="90"/>
+                            <DataGridTextColumn Header="Süre (sn)" Binding="{Binding Seconds}" Width="80"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+            <Border Style="{DynamicResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Bellekte ara" Style="{DynamicResource H2}"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBox Text="{Binding LookupHost, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,0,8,0"/>
+                        <Button Content="Bul" Command="{Binding LookupCommand}" IsDefault="False"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding LookupText}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

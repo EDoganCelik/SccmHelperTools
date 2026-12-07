@@ -1,0 +1,7 @@
+<Project>
+  <!-- Guvenlik korumasi: NuGet paketi / packages.config eklenirse derleme DURUR (ucuncu taraf kutuphane yasak). -->
+  <Target Name="SccmToolNoThirdPartyGuard" BeforeTargets="BeforeBuild">
+    <Error Condition="'@(PackageReference)' != ''" Text="Bu projede NuGet paketi (PackageReference) kullanilamaz: @(PackageReference)" />
+    <Error Condition="Exists('$(MSBuildProjectDirectory)\packages.config')" Text="Bu projede packages.config kullanilamaz." />
+  </Target>
+</Project>

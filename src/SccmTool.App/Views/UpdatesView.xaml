@@ -1,0 +1,72 @@
+<UserControl x:Class="SccmTool.App.UpdatesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SccmTool.App">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Güncelleme Durumu" Style="{DynamicResource H1}"/>
+        <WrapPanel DockPanel.Dock="Top" Style="{DynamicResource Toolbar}">
+            <Button Content="Güncelleme durumunu sorgula" Command="{Binding CheckCommand}" Style="{DynamicResource PrimaryButton}" Margin="0,0,6,4"
+                    ToolTip="İstemciden (CCM_SoftwareUpdate), salt okur. Tabloda seçim varsa seçililer, yoksa Hedefler listesi."/>
+            <Button Content="Seçilileri yeniden sorgula" Command="{Binding RecheckCommand}" Margin="0,0,6,4"/>
+            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="6,2" Margin="6,0,12,4">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Tek cihaz:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold"/>
+                    <TextBox Text="{Binding SingleHost, UpdateSourceTrigger=PropertyChanged}" Width="170" Margin="0,0,6,0">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding SingleCommand}"/>
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <Button Content="Göster" Command="{Binding SingleCommand}" Margin="0" ToolTip="Cihazı sorgular, tabloya ekler ve güncelleme listesini alt panelde gösterir (Enter)"/>
+                </StackPanel>
+            </Border>
+            <Button Content="Update Scan" Command="{Binding ScanCommand}" Margin="0,0,6,4" ToolTip="Software Updates Scan (113)"/>
+            <Button Content="Deployment Evaluation" Command="{Binding EvalCommand}" Margin="0,0,6,4" ToolTip="Software Updates Deployment Evaluation (108)"/>
+            <Button Content="Scan + Evaluation" Command="{Binding ScanEvalCommand}" Margin="0,0,6,4" ToolTip="113 + 108"/>
+            <Button Content="Servisleri başlat" Command="{Binding FixCommand}" Margin="0,0,6,4" ToolTip="CcmExec / wuauserv / BITS / CryptSvc — yalnız durmuş olanlar (onay ister)"/>
+            <Button Content="İptal" Command="{Binding CancelCommand}" Margin="0,0,6,4"/>
+            <Button Content="Tabloyu temizle" Command="{Binding ClearTableCommand}" Margin="0,0,6,4"/>
+            <TextBlock Text="{Binding TargetHint}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0"/>
+        </WrapPanel>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" MinHeight="160"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="280" MinHeight="110"/>
+            </Grid.RowDefinitions>
+            <local:ResultGrid Grid.Row="0" View="{Binding Results}"/>
+            <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" ResizeDirection="Rows"
+                          ResizeBehavior="PreviousAndNext" Background="{DynamicResource LineBrush}" Margin="0,4" Cursor="SizeNS" ShowsPreview="False"/>
+            <DockPanel Grid.Row="2">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Panoya kopyala" Command="{Binding CopyDetailCommand}"/>
+                        <Button Content="Listeyi CSV" Command="{Binding ExportDetailCommand}" Margin="0"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding DetailTitle}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding DetailTitle}"/>
+                </DockPanel>
+                <DataGrid ItemsSource="{Binding DetailItems}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                          SelectionUnit="CellOrRowHeader" ClipboardCopyMode="ExcludeHeader" GridLinesVisibility="Horizontal"
+                          EnableColumnVirtualization="False" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Kind}" Value="ok"><Setter Property="Background" Value="{DynamicResource OkBg}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="warn"><Setter Property="Background" Value="{DynamicResource WarnBg}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="fail"><Setter Property="Background" Value="{DynamicResource FailBg}"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Güncelleme" Binding="{Binding Name}" Width="*" MinWidth="260"/>
+                        <DataGridTextColumn Header="KB" Binding="{Binding Kb}" Width="100"/>
+                        <DataGridTextColumn Header="Durum (EvaluationState)" Binding="{Binding State}" Width="190"/>
+                        <DataGridTextColumn Header="Yüzde" Binding="{Binding Percent}" Width="60"/>
+                        <DataGridTextColumn Header="Hata kodu" Binding="{Binding ErrorCode}" Width="105"/>
+                        <DataGridTextColumn Header="Son tarih" Binding="{Binding Deadline}" Width="130"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

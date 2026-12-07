@@ -1,0 +1,50 @@
+<UserControl x:Class="SccmTool.App.TaskSequenceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SccmTool.App">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Task Sequence" Style="{DynamicResource H1}"/>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <TextBlock Text="Aktif TS:" VerticalAlignment="Center" Margin="0,0,6,0" FontWeight="SemiBold"/>
+            <ComboBox ItemsSource="{Binding TsNames}" SelectedItem="{Binding SelectedTs}" Width="260" Margin="0,0,10,0"/>
+            <TextBlock Text="{Binding TsInfo}" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+        </WrapPanel>
+        <WrapPanel DockPanel.Dock="Top" Style="{DynamicResource Toolbar}">
+            <Button Content="Kontrol Et" Command="{Binding CheckCommand}" Style="{DynamicResource PrimaryButton}" ToolTip="SCCM kaydı / Boundary / OS Build / koleksiyonlar + DNS / Online / AD / CcmExec / OS Build (anlık) + TS durumu"/>
+            <Button Content="TS Durumu Sorgula" Command="{Binding StatusCommand}" ToolTip="İstemciden, salt okur"/>
+            <Button Content="TS Tetikle" Command="{Binding TriggerCommand}" ToolTip="Onay + DRY-RUN + üst sınır"/>
+            <Button Content="TS adım geçmişi (SCCM)" Command="{Binding StepsCommand}"/>
+            <Button Content="TS istemci detayı" Command="{Binding ClientDetailCommand}"/>
+            <Button Content="İptal" Command="{Binding CancelCommand}"/>
+            <Button Content="Tabloyu temizle" Command="{Binding ClearTableCommand}"/>
+            <TextBlock Text="{Binding TargetHint}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0"/>
+        </WrapPanel>
+        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Distribution}" Margin="0,0,0,8">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Style="{DynamicResource ChipButton}" Content="{Binding Text}" Command="{Binding Command}" ToolTip="Bu duruma filtrele (tekrar tıkla: kaldır)"/>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Expander DockPanel.Dock="Top" Header="TS Tanımları (Görünen ad + Package ID ve/veya Deployment ID; SCCM'den doğrulanır)" Margin="0,0,0,8">
+            <DockPanel Margin="0,6,0,0">
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button Content="Doğrula ve Kaydet" Command="{Binding SaveDefsCommand}" Style="{DynamicResource PrimaryButton}"/>
+                    <TextBlock Style="{DynamicResource Muted}" VerticalAlignment="Center" Text="Satır silmek: satır başlığını seçip Delete."/>
+                </StackPanel>
+                <DataGrid ItemsSource="{Binding Defs}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True" Height="170" HeadersVisibility="All">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Görünen Ad" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="200"/>
+                        <DataGridTextColumn Header="TS Package ID" Binding="{Binding PackageId, UpdateSourceTrigger=PropertyChanged}" Width="130"/>
+                        <DataGridTextColumn Header="Deployment ID" Binding="{Binding DeploymentId, UpdateSourceTrigger=PropertyChanged}" Width="130"/>
+                        <DataGridTextColumn Header="SCCM (doğrulama)" Binding="{Binding Validation}" IsReadOnly="True" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Expander>
+        <local:ResultGrid View="{Binding Results}"/>
+    </DockPanel>
+</UserControl>

@@ -1,0 +1,32 @@
+﻿<UserControl x:Class="SccmTool.App.DeviceCheckView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SccmTool.App">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Cihaz Kontrolü" Style="{DynamicResource H1}"/>
+        <WrapPanel DockPanel.Dock="Top" Style="{DynamicResource Toolbar}">
+            <ComboBox ItemsSource="{Binding Profiles}" SelectedIndex="{Binding ProfileIndex}" Width="430" Margin="0,0,8,0" ToolTip="Kontrol profili"/>
+            <Button Content="Kontrol Et" Command="{Binding CheckCommand}" Style="{DynamicResource PrimaryButton}" ToolTip="Hedefler listesindeki TÜM cihazlar; tablo baştan kurulur"/>
+            <Button Content="Seçilileri yeniden kontrol (F5)" Command="{Binding RecheckCommand}"/>
+            <Button Content="Servisleri Başlat" Command="{Binding FixCommand}" ToolTip="Son kontrolde durmuş servisi olan çevrimiçi cihazlar (onay ister)"/>
+            <Button Content="İptal" Command="{Binding CancelCommand}"/>
+            <Button Content="Tabloyu temizle" Command="{Binding ClearTableCommand}"/>
+        </WrapPanel>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <TextBlock Text="{Binding TargetHint}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,24,4"/>
+            <TextBlock Text="{Binding ActiveTsText}" Foreground="{DynamicResource MutedFg}" VerticalAlignment="Center" Margin="0,0,24,4"/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <TextBlock Text="Servisler:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox Text="{Binding ServicesText, UpdateSourceTrigger=LostFocus}" Width="280" ToolTip="Virgülle ayrılmış servis adları (ad veya görünen ad). CcmExec ayrıca raporlanır. Elle yazılabilir ya da şablondan seçilebilir."/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="12,0,0,4">
+                <TextBlock Text="Şablon:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox ItemsSource="{Binding ServiceSets}" SelectedItem="{Binding SelectedServiceSet}" Width="200" ToolTip="Hazır servis şablonu — seçince servis listesi doldurulur"/>
+                <Button Content="Şablon olarak kaydet..." Command="{Binding SaveSetCommand}" Margin="6,0,0,0" ToolTip="Kutudaki servis listesini adlandırıp saklar"/>
+                <Button Content="Sil" Command="{Binding DeleteSetCommand}" Margin="0" ToolTip="Seçili şablonu siler"/>
+                <TextBlock Text="{Binding ServiceSetHint}" Foreground="{DynamicResource MutedFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            </StackPanel>
+        </WrapPanel>
+        <local:ResultGrid View="{Binding Results}"/>
+    </DockPanel>
+</UserControl>

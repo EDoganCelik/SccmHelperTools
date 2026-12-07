@@ -1,0 +1,108 @@
+﻿<UserControl x:Class="SccmTool.App.ResultGrid"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Durum cipleri + tekrar dene + otomatik yenileme -->
+        <WrapPanel Grid.Row="0" Margin="0,0,0,6" VerticalAlignment="Center">
+            <Button Style="{DynamicResource ChipButton}" Command="{Binding StateFilterCommand}" CommandParameter="ok" Background="{DynamicResource OkBg}" ToolTip="Tamam satırlarına filtrele (tekrar tıkla: kaldır)">
+                <TextBlock><Run Text="✔ Tamam: "/><Run Text="{Binding OkCount, Mode=OneWay}"/></TextBlock>
+            </Button>
+            <Button Style="{DynamicResource ChipButton}" Command="{Binding StateFilterCommand}" CommandParameter="warn" Background="{DynamicResource WarnBg}" ToolTip="Uyarı satırlarına filtrele">
+                <TextBlock><Run Text="▲ Uyarı: "/><Run Text="{Binding WarnCount, Mode=OneWay}"/></TextBlock>
+            </Button>
+            <Button Style="{DynamicResource ChipButton}" Command="{Binding StateFilterCommand}" CommandParameter="fail" Background="{DynamicResource FailBg}" ToolTip="Hata satırlarına filtrele">
+                <TextBlock><Run Text="✖ Hata: "/><Run Text="{Binding FailCount, Mode=OneWay}"/></TextBlock>
+            </Button>
+            <Button Style="{DynamicResource ChipButton}" Command="{Binding StateFilterCommand}" CommandParameter="pending" Background="{DynamicResource PendingBg}" ToolTip="Bekleyen satırlara filtrele">
+                <TextBlock><Run Text="⏳ Bekleyen: "/><Run Text="{Binding PendingCount, Mode=OneWay}"/></TextBlock>
+            </Button>
+            <Button Style="{DynamicResource ChipButton}" Command="{Binding StateFilterCommand}" CommandParameter="all" ToolTip="Durum filtresini kaldır">
+                <TextBlock><Run Text="Tümü: "/><Run Text="{Binding TotalCount, Mode=OneWay}"/></TextBlock>
+            </Button>
+            <TextBlock VerticalAlignment="Center" Margin="6,0" Foreground="{DynamicResource MutedFg}">
+                <Run Text="Durum filtresi: "/><Run Text="{Binding StateFilterName, Mode=OneWay}"/>
+            </TextBlock>
+            <Button x:Name="BtnExtra" Style="{DynamicResource ChipButton}" Visibility="{Binding HasExtraFilter, Converter={StaticResource BoolToVis}}" Command="{Binding ClearExtraFilterCommand}" ToolTip="Ek filtreyi kaldır">
+                <TextBlock><Run Text="{Binding ExtraFilterText, Mode=OneWay}"/><Run Text="  ✕"/></TextBlock>
+            </Button>
+            <Button Content="Başarısızları tekrar dene" Command="{Binding RetryCommand}" Margin="12,0,0,0" ToolTip="Son işlemi yalnız hata alan cihazlar için aynı parametrelerle tekrarlar (yazma işleminde yeniden onay ister)"/>
+            <StackPanel x:Name="AutoPanel" Visibility="{Binding SupportsAutoRefresh, Converter={StaticResource BoolToVis}}" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                <CheckBox Content="Otomatik yenile (dk):" IsChecked="{Binding AutoRefreshEnabled}" VerticalAlignment="Center" ToolTip="Sadece OKUMA yapan kontrolleri tekrarlar; yazma YAPMAZ"/>
+                <TextBox Width="42" Margin="6,0" Text="{Binding AutoRefreshMinutes, UpdateSourceTrigger=LostFocus}"/>
+                <TextBlock Text="{Binding AutoRefreshText}" VerticalAlignment="Center" Foreground="{DynamicResource MutedFg}"/>
+            </StackPanel>
+        </WrapPanel>
+
+        <!-- Filtre + disa aktarma -->
+        <WrapPanel Grid.Row="1" Margin="0,0,0,6">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <TextBlock Text="Filtre:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox ItemsSource="{Binding FilterColumns}" SelectedItem="{Binding FilterColumn}" Width="190"/>
+                <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged, Delay=250}" Width="230" Margin="6,0,0,0" ToolTip="Seçili kolonda (veya tüm kolonlarda) 'içerir' filtresi; durum çipiyle birlikte (VE) uygulanır"/>
+                <Button Content="Temizle" Command="{Binding ClearFilterCommand}" Margin="6,0,0,0"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <Button x:Name="BtnColumns" Content="Kolonlar ▾" Click="Columns_Click" Margin="6,0,0,0"/>
+                <Button Content="Excel'e aktar" Command="{Binding ExportExcelCommand}" Margin="6,0,0,0" ToolTip="Görünen (filtrelenmiş) satırlar .xlsx olarak; Excel kurulu olması gerekmez"/>
+                <Button Content="CSV" Command="{Binding ExportCsvCommand}" Margin="6,0,0,0" ToolTip="';' ayraçlı UTF-8 CSV"/>
+                <CheckBox Content="Detay kolonu" IsChecked="{Binding WithDetail}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                <TextBlock Text="{Binding CountText}" VerticalAlignment="Center" Foreground="{DynamicResource MutedFg}" Margin="16,0,0,0"/>
+            </StackPanel>
+        </WrapPanel>
+
+        <DataGrid x:Name="Data" Grid.Row="2"
+                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
+                  CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"
+                  SelectionUnit="CellOrRowHeader" SelectionMode="Extended" HeadersVisibility="All" RowHeaderWidth="14"
+                  ClipboardCopyMode="ExcludeHeader" GridLinesVisibility="Horizontal"
+                  EnableRowVirtualization="True" EnableColumnVirtualization="False" FrozenColumnCount="1"
+                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" MinColumnWidth="40"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                  ScrollViewer.CanContentScroll="True" ScrollViewer.PanningMode="Both"
+                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard"
+                  Style="{DynamicResource ResultDataGrid}">
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding State}" Value="Ok">
+                            <Setter Property="Background" Value="{DynamicResource OkBg}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="Warn">
+                            <Setter Property="Background" Value="{DynamicResource WarnBg}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="Fail">
+                            <Setter Property="Background" Value="{DynamicResource FailBg}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="Pending">
+                            <Setter Property="Background" Value="{DynamicResource PendingBg}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.ContextMenu>
+                <ContextMenu/>
+            </DataGrid.ContextMenu>
+        </DataGrid>
+
+        <Popup x:Name="ColumnsPopup" PlacementTarget="{Binding ElementName=BtnColumns}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+            <Border Background="{DynamicResource SurfaceBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10">
+                <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="ColumnsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox Content="{Binding Header}" IsChecked="{Binding IsVisible}" Margin="0,2"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+        </Popup>
+    </Grid>
+</UserControl>

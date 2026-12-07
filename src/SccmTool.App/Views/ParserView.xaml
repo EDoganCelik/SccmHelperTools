@@ -1,0 +1,32 @@
+<UserControl x:Class="SccmTool.App.ParserView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SccmTool.App">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Update Parser" Style="{DynamicResource H1}"/>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding InfoText}" Foreground="{DynamicResource OkFg}" Margin="0,0,0,6"/>
+        <Expander DockPanel.Dock="Top" Header="Girdi: yapıştır / dosyadan aç  ('@' ve satır sonu = kayıt, ';' = kolon)" Margin="0,0,0,8" IsExpanded="True">
+            <DockPanel Margin="0,6,0,0">
+                <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                    <Button Content="Ayrıştır" Command="{Binding ParseCommand}" Style="{DynamicResource PrimaryButton}"/>
+                    <Button Content="Dosyadan aç..." Command="{Binding OpenFileCommand}"/>
+                    <Button Content="Girdiyi temizle" Command="{Binding ClearPasteCommand}"/>
+                    <CheckBox Content="Ayrıştırma sonrası kontrolleri çalıştır" IsChecked="{Binding AutoCheck}" VerticalAlignment="Center" Margin="10,0"/>
+                </WrapPanel>
+                <TextBox Text="{Binding PasteText, UpdateSourceTrigger=PropertyChanged}" Height="120" AcceptsReturn="True" TextWrapping="NoWrap"
+                         FontFamily="Consolas, Courier New" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+            </DockPanel>
+        </Expander>
+        <WrapPanel DockPanel.Dock="Top" Style="{DynamicResource Toolbar}">
+            <Button Content="Kontrolleri çalıştır" Command="{Binding ChecksCommand}" ToolTip="DNS / Online / AD / servis / CcmExec / SCCM kaydı — yalnız OKUR (seçim varsa seçililer)"/>
+            <Button Content="Script çalıştır ve buraya getir" Command="{Binding RunScriptCommand}" ToolTip="Ayarlar'da seçilen Parser script'i (seçilmemişse SCCM Script ekranındaki seçim); sonuçlar yalnız bu tabloya yazılır"/>
+            <Button Content="Servisleri Başlat" Command="{Binding FixCommand}"/>
+            <Button Content="İptal" Command="{Binding CancelCommand}"/>
+            <Button Content="Tabloyu temizle" Command="{Binding ClearTableCommand}"/>
+            <TextBlock Text="{Binding ScriptText}" Style="{DynamicResource Muted}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+            <Button Content="Script'i değiştir..." Command="{Binding ChangeScriptCommand}" ToolTip="Ayarlar > Görünüm ve Update Parser"/>
+            <TextBlock Text="{Binding TargetHint}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </WrapPanel>
+        <local:ResultGrid View="{Binding Results}"/>
+    </DockPanel>
+</UserControl>

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/SccmTool.App/SccmTool.App.csproj" Id="7c1e9d4b-2a3f-4b8e-a6d5-0f9c3e2b4a22" />
+  <Project Path="src/SccmTool.Core/SccmTool.Core.csproj" Id="3b8f2c1a-6e4d-4f7a-9c21-5d0e8a7b1c11" />
+</Solution>

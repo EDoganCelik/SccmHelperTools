@@ -1,0 +1,104 @@
+﻿<UserControl x:Class="SccmTool.App.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SccmTool.App">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="980" HorizontalAlignment="Left">
+            <DockPanel Margin="0,0,0,10">
+                <Button DockPanel.Dock="Right" Content="Kaydet" Command="{Binding SaveCommand}" Style="{DynamicResource PrimaryButton}" Padding="22,6"/>
+                <TextBlock Text="Ayarlar" Style="{DynamicResource H1}"/>
+            </DockPanel>
+            <Border Style="{DynamicResource Card}">
+                <StackPanel>
+                    <TextBlock Text="SCCM (SMS Provider)" Style="{DynamicResource H2}"/>
+                    <DockPanel Margin="0,3">
+                        <TextBlock Text="SMS Provider sunucusu" Width="250" VerticalAlignment="Center"/>
+                        <TextBox Text="{Binding SmsServer, UpdateSourceTrigger=PropertyChanged}" Width="240"/>
+                        <Button Content="Kaydet ve Bağlan" Command="{Binding ConnectCommand}" Margin="8,0,6,0"/>
+                        <Button Content="Bağlantıyı kes" Command="{Binding DisconnectCommand}"/>
+                        <TextBlock Text="{Binding SiteStatus}" VerticalAlignment="Center" Margin="10,0"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+            <Border Style="{DynamicResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Erişilebilirlik ve zaman aşımları" Style="{DynamicResource H2}"/>
+                    <DockPanel Margin="0,3"><TextBlock Text="Sadece ping desenleri" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding PingOnly, UpdateSourceTrigger=PropertyChanged}" Width="420" HorizontalAlignment="Left" ToolTip="Virgül / noktalı virgül / boşlukla ayrılmış joker desenler (* ?). Eşleşen cihazda kimlik / servis / WMI kontrolü yapılmaz, TS tetiklenmez."/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="Ping deneme sayısı" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding PingCount, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left"/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="Ping zaman aşımı (ms)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding PingTimeoutMs, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left"/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="TCP 135 zaman aşımı (ms)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding TcpTimeoutMs, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left"/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="NetBIOS zaman aşımı (ms)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding NetBiosTimeoutMs, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left"/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="WMI bağlantı / sorgu (sn)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding WmiTimeoutSec, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left"/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="İş başına üst sınır (sn)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding PerHostTimeoutSec, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left" ToolTip="Aşılırsa hücre 'Zaman asimi' olur; takılı çağrı bitene kadar slot meşgul sayılır."/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="SMS Provider sorgu (sn)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding ProviderTimeoutSec, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left"/></DockPanel>
+                    <CheckBox Content="Kontrolde son açılış (Last Boot) / son kapanma / çalışma süresi bilgisini oku (Standart ve Tam profil)" IsChecked="{Binding ReadPowerInfo}" Margin="0,8,0,0"
+                              ToolTip="Son açılış: Win32_OperatingSystem.LastBootUpTime. Son kapanma: System olay günlüğü 1074 / 6006 / 6008 (uzak olay günlüğü RPC; olmazsa WMI Win32_NTLogEvent, son 60 gün)."/>
+                    <TextBlock Style="{DynamicResource Muted}" Margin="0,6,0,0" Text="Eşzamanlılık sabittir: aynı anda en fazla 10 hedef (tüm ekranlar ortak)."/>
+                </StackPanel>
+            </Border>
+            <Border Style="{DynamicResource Card}">
+                <StackPanel>
+                    <TextBlock Text="İşlemler" Style="{DynamicResource H2}"/>
+                    <DockPanel Margin="0,3"><TextBlock Text="Kontrol edilen servisler" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding Services, UpdateSourceTrigger=PropertyChanged}" Width="420" HorizontalAlignment="Left"/></DockPanel>
+                    <DockPanel Margin="0,3">
+                        <TextBlock Text="Servis şablonları" Width="250" VerticalAlignment="Top" Margin="0,4,0,0"/>
+                        <StackPanel>
+                            <TextBox Text="{Binding ServiceSetsText, UpdateSourceTrigger=PropertyChanged}" Width="640" Height="110" HorizontalAlignment="Left" AcceptsReturn="True"
+                                     TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                                     ToolTip="Her satır bir şablon:  Ad = servis1, servis2, servis3"/>
+                            <TextBlock Text="Her satır bir şablon:  Plan1 = CcmExec, BITS, wuauserv   — Cihaz Kontrolü'ndeki 'Şablon' listesinde görünür." Style="{DynamicResource Muted}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="Tek seferde en fazla (yazma)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding MaxBatch, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left" ToolTip="Yazma işlemlerinde üst sınır; aşılırsa onay penceresi açılmaz."/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="Script cevap bekleme (sn)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding ScriptTimeoutSec, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left"/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="TS politika bekleme (sn)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding PolicyWaitSec, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left"/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="Koleksiyon kural adı şablonu" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding RuleNameTemplate, UpdateSourceTrigger=PropertyChanged}" Width="200" HorizontalAlignment="Left" ToolTip="{}{Host}, {User}, {Date}"/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="Yansıma yoklama aralığı (sn)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding ReflectionPollSec, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left"/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="Yansıma takibi en fazla (dk)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding ReflectionMaxMin, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left"/></DockPanel>
+                </StackPanel>
+            </Border>
+            <Border Style="{DynamicResource Card}">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Varsayılana dön" Command="{Binding ResetStateMapCommand}"/>
+                        <TextBlock Text="TS durum eşleme tablosu (sıralı; ilk eşleşen kazanır)" Style="{DynamicResource H2}"/>
+                    </DockPanel>
+                    <TextBlock Style="{DynamicResource Muted}" Margin="0,0,0,6" Text="Desen: ham _State değeri için düzenli ifade. Değer: BASARILI / HATA / CALISIYOR / BEKLIYOR / HEDEF_DEGIL / DURUM_YOK. Eşleşmezse SuccessOrFailureCode 0 değilse HATA, aksi halde DURUM_YOK."/>
+                    <DataGrid ItemsSource="{Binding StateRules}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True" Height="170" HeadersVisibility="All">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Desen (regex)" Binding="{Binding Pattern, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                            <DataGridTextColumn Header="Değer" Binding="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="160"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </Border>
+            <Border Style="{DynamicResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Görünüm ve Update Parser" Style="{DynamicResource H2}"/>
+                    <DockPanel Margin="0,3">
+                        <TextBlock Text="Tema" Width="250" VerticalAlignment="Center"/>
+                        <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" Width="140" HorizontalAlignment="Left"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,3">
+                        <TextBlock Text="Update Parser script'i (SCCM)" Width="250" VerticalAlignment="Center"/>
+                        <ComboBox ItemsSource="{Binding ParserScripts}" SelectedItem="{Binding ParserScript}" DisplayMemberPath="Display" Width="520" HorizontalAlignment="Left"
+                                  ToolTip="'Script çalıştır ve buraya getir' bu script'i çalıştırır. Liste SCCM'den (SMS_Scripts) okunur; seçtiğiniz anda kaydedilir, açılışta kayıttan okunur."/>
+                        <Button Content="SCCM'den yenile" Command="{Binding RefreshParserScriptsCommand}" Margin="8,0,0,0" HorizontalAlignment="Left"/>
+                    </DockPanel>
+                    <TextBlock Text="{Binding ParserScriptInfo}" Style="{DynamicResource Muted}" Margin="250,0,0,4" TextWrapping="Wrap"/>
+                    <DockPanel Margin="0,3"><TextBlock Text="Parser kayıt klasörü" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding ParserFolder, UpdateSourceTrigger=PropertyChanged}" Width="420" HorizontalAlignment="Left"/></DockPanel>
+                    <DockPanel Margin="0,3"><TextBlock Text="Parser şeması (';' ile)" Width="250" VerticalAlignment="Center"/><TextBox Text="{Binding ParserColumns, UpdateSourceTrigger=PropertyChanged}" Width="640" HorizontalAlignment="Left" ToolTip="İlk kolon Hostname olmalı. Değişiklik yeniden açılışta uygulanır."/></DockPanel>
+                </StackPanel>
+            </Border>
+            <Border Style="{DynamicResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Dosyalar" Style="{DynamicResource H2}"/>
+                    <TextBlock><Run Text="Veri klasörü: "/><Run Text="{Binding DataDirPath, Mode=OneWay}"/></TextBlock>
+                    <TextBlock Margin="0,3,0,0"><Run Text="Ayar dosyası: "/><Run Text="{Binding SettingsPath, Mode=OneWay}"/></TextBlock>
+                    <TextBlock Style="{DynamicResource Muted}" Margin="0,3,0,6" Text="Denetim kaydı: SccmTool_yyyyMM.log. Eski ClientToolSettings.json / TsToolSettings.json ilk açılışta bir kez aktarılır (silinmez)."/>
+                    <Button Content="Klasörü aç" Command="{Binding OpenDataDirCommand}" HorizontalAlignment="Left"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

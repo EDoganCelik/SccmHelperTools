@@ -1,0 +1,287 @@
+﻿<Window x:Class="SccmTool.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:SccmTool.App"
+        Title="SCCM İstemci Aracı" Width="1560" Height="920" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource WindowBg}" Foreground="{DynamicResource TextFg}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+    <Window.InputBindings>
+        <KeyBinding Modifiers="Ctrl" Key="D1" Command="{Binding NavigateIndexCommand}" CommandParameter="1"/>
+        <KeyBinding Modifiers="Ctrl" Key="D2" Command="{Binding NavigateIndexCommand}" CommandParameter="2"/>
+        <KeyBinding Modifiers="Ctrl" Key="D3" Command="{Binding NavigateIndexCommand}" CommandParameter="3"/>
+        <KeyBinding Modifiers="Ctrl" Key="D4" Command="{Binding NavigateIndexCommand}" CommandParameter="4"/>
+        <KeyBinding Modifiers="Ctrl" Key="D5" Command="{Binding NavigateIndexCommand}" CommandParameter="5"/>
+        <KeyBinding Modifiers="Ctrl" Key="D6" Command="{Binding NavigateIndexCommand}" CommandParameter="6"/>
+        <KeyBinding Modifiers="Ctrl" Key="D7" Command="{Binding NavigateIndexCommand}" CommandParameter="7"/>
+        <KeyBinding Modifiers="Ctrl" Key="D8" Command="{Binding NavigateIndexCommand}" CommandParameter="8"/>
+        <KeyBinding Modifiers="Ctrl" Key="D9" Command="{Binding NavigateIndexCommand}" CommandParameter="9"/>
+        <KeyBinding Modifiers="Ctrl" Key="K" Command="{Binding PaletteCommandOpen}"/>
+        <KeyBinding Key="F5" Command="{Binding RecheckCommand}"/>
+        <KeyBinding Key="Escape" Command="{Binding EscapeCommand}"/>
+    </Window.InputBindings>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="52"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ==================== Ust cubuk ==================== -->
+        <Border Grid.Row="0" Background="{DynamicResource SurfaceBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+            <DockPanel LastChildFill="False" Margin="8,0">
+                <Button DockPanel.Dock="Left" Style="{DynamicResource IconButton}" Command="{Binding ToggleNavCommand}" ToolTip="Gezinme çubuğunu daralt / genişlet">
+                    <TextBlock Style="{DynamicResource Icon}" Text="&#xE700;"/>
+                </Button>
+                <TextBlock DockPanel.Dock="Left" Text="SCCM İstemci Aracı" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,24,0"/>
+
+                <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Command="{Binding ToggleTargetsCommand}" ToolTip="Hedefler panelini göster / gizle">
+                    <TextBlock Style="{DynamicResource Icon}" Text="&#xE8FD;"/>
+                </Button>
+                <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Command="{Binding ToggleThemeCommand}" ToolTip="Açık / koyu tema">
+                    <TextBlock Style="{DynamicResource Icon}" Text="&#xE790;"/>
+                </Button>
+                <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Command="{Binding PaletteCommandOpen}" ToolTip="Komut paleti (Ctrl+K)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{DynamicResource Icon}" Text="&#xE721;"/>
+                        <TextBlock Text="Ctrl+K" Margin="6,0,0,0" Foreground="{DynamicResource MutedFg}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Border DockPanel.Dock="Right" Background="{DynamicResource DryRunBrush}" CornerRadius="10" Padding="10,2" Margin="8,0" VerticalAlignment="Center"
+                        Visibility="{Binding DryRun, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="DRY-RUN" Foreground="White" FontWeight="Bold"/>
+                </Border>
+                <CheckBox DockPanel.Dock="Right" Content="DRY-RUN" IsChecked="{Binding DryRun}" VerticalAlignment="Center" Margin="12,0"
+                          ToolTip="Açıkken onay pencerelerinde varsayılan mod DRY-RUN olur: hiçbir şey yazılmaz, yalnız ne yapılacağı gösterilir"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding AdText}" VerticalAlignment="Center" Margin="12,0" Foreground="{DynamicResource MutedFg}"/>
+                <Button DockPanel.Dock="Right" Content="Bağlan" Command="{Binding ConnectCommand}" VerticalAlignment="Center" ToolTip="SMS Provider'a bağlan (ayarlardaki sunucu)"/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
+                    <Ellipse Width="9" Height="9" Margin="0,0,6,0">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{DynamicResource FailFg}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SiteConnected}" Value="True">
+                                        <Setter Property="Fill" Value="{DynamicResource OkFg}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock Text="{Binding SiteText}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ==================== Govde ==================== -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Sol gezinme -->
+            <Border Grid.Column="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0" Background="{DynamicResource NavBg}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Width" Value="215"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding NavCollapsed}" Value="True">
+                                <Setter Property="Width" Value="62"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <ListBox ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNav}" Background="Transparent" BorderThickness="0" Margin="0,8,0,0"
+                         ItemContainerStyle="{StaticResource NavItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel.ToolTip>
+                                    <TextBlock><Run Text="{Binding Title, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding Shortcut, Mode=OneWay}"/></TextBlock>
+                                </StackPanel.ToolTip>
+                                <TextBlock Style="{DynamicResource Icon}" Text="{Binding Glyph}" Width="22"/>
+                                <TextBlock Text="{Binding Title}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                           Visibility="{Binding DataContext.NavCollapsed, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InvBoolToVis}}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+
+            <!-- Secili ekran -->
+            <ContentControl x:Name="ScreenHost" Grid.Column="1" Content="{Binding CurrentScreen}" Margin="16,14,16,10" Focusable="False"/>
+
+            <!-- Hedefler paneli -->
+            <Border x:Name="TargetsPanel" Grid.Column="2" Width="275" Background="{DynamicResource SurfaceBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0"
+                    Visibility="{Binding TargetsCollapsed, Converter={StaticResource InvBoolToVis}}">
+                <DockPanel Margin="12" DataContext="{Binding Targets}">
+                    <TextBlock DockPanel.Dock="Top" Text="HEDEFLER" FontWeight="Bold" Foreground="{DynamicResource MutedFg}" Margin="0,0,0,6"/>
+                    <TextBlock DockPanel.Dock="Top" Style="{DynamicResource Muted}" FontSize="11.5" Margin="0,0,0,6"
+                               Text="Her satıra bir cihaz (virgül / boşluk da olur). Tabloda satır seçiliyse işlemler seçili satırlara uygulanır."/>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <TextBlock Text="{Binding CountText}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding InvalidText}" Foreground="{DynamicResource FailFg}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        <WrapPanel Margin="0,8,0,0">
+                            <Button Content="Tekilleştir" Command="{Binding DedupeCommand}" Margin="0,0,6,6"/>
+                            <Button Content="Temizle" Command="{Binding ClearCommand}" Margin="0,0,6,6"/>
+                        </WrapPanel>
+                        <TextBlock Text="Kayıtlı listeler" FontWeight="SemiBold" Margin="0,8,0,4"/>
+                        <ComboBox ItemsSource="{Binding SavedLists}" SelectedItem="{Binding SelectedList}"/>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Content="Yükle" Command="{Binding LoadListCommand}" Margin="0,0,6,6"/>
+                            <Button Content="Kaydet..." Command="{Binding SaveListCommand}" Margin="0,0,6,6"/>
+                            <Button Content="Sil" Command="{Binding DeleteListCommand}" Margin="0,0,6,6"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                             FontFamily="Consolas, Courier New"/>
+                </DockPanel>
+            </Border>
+
+            <!-- Hedefler paneli: sol kenardan sürükleyerek genişlik (çift tık: varsayılan) -->
+            <Thumb x:Name="TargetsGrip" Grid.Column="2" Style="{DynamicResource PanelGripper}"
+                   Visibility="{Binding TargetsCollapsed, Converter={StaticResource InvBoolToVis}}"
+                   DragDelta="PanelGrip_DragDelta" DragCompleted="PanelGrip_DragCompleted" PreviewMouseLeftButtonDown="PanelGrip_MouseDown"
+                   ToolTip="Sürükleyerek genişlet / daralt · çift tık: varsayılan genişlik"/>
+
+            <!-- Cihaz Karti -->
+            <Border x:Name="CardPanel" Grid.Column="3" Width="470" Background="{DynamicResource SurfaceBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0"
+                    Visibility="{Binding CardOpen, Converter={StaticResource BoolToVis}}">
+                <DockPanel Margin="14" DataContext="{Binding Card}">
+                    <DockPanel DockPanel.Dock="Top">
+                        <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Command="{Binding CloseCommand}" ToolTip="Kapat (Esc)">
+                            <TextBlock Style="{DynamicResource Icon}" Text="&#xE711;"/>
+                        </Button>
+                        <TextBlock Text="{Binding Host}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,8,0,8">
+                        <Button Content="Kontrol" Command="{Binding CheckCommand}" Margin="0,0,6,6"/>
+                        <Button Content="TS adımları" Command="{Binding StepsCommand}" Margin="0,0,6,6"/>
+                        <Button Content="Güncelleme durumu" Command="{Binding UpdatesCommand}" Margin="0,0,6,6" ToolTip="Güncelleme Durumu ekranında bu cihazı sorgular; liste ayrıca Ham sekmesine eklenir"/>
+                        <Button Content="TS istemci detayı" Command="{Binding ClientDetailCommand}" Margin="0,0,6,6"/>
+                        <Button Content="Hedeflere ekle" Command="{Binding AddTargetCommand}" Margin="0,0,6,6"/>
+                        <Button Content="Kopyala" Command="{Binding CopyCommand}" Margin="0,0,6,6"/>
+                    </WrapPanel>
+                    <Border DockPanel.Dock="Top" Style="{DynamicResource Card}" Margin="0,0,0,10" Padding="10">
+                        <StackPanel>
+                            <TextBlock Text="{Binding OnlineLine}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding AdLine}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            <TextBlock Text="{Binding SccmLine}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            <TextBlock Text="{Binding OsLine}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            <TextBlock Text="{Binding CollLine}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            <TextBlock Text="{Binding TsLine}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            <TextBlock Text="{Binding UpdLine}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <TabControl SelectedIndex="{Binding TabIndex}">
+                        <TabItem Header="Zaman çizelgesi">
+                            <ListBox ItemsSource="{Binding Timeline}" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource PlainListItem}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <TextBlock FontSize="11.5" Foreground="{DynamicResource MutedFg}"><Run Text="{Binding TimeText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Module, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontFamily="Consolas, Courier New" FontSize="11.5"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </TabItem>
+                        <TabItem Header="Özet">
+                            <DataGrid ItemsSource="{Binding Facts}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Bilgi" Binding="{Binding Name}" Width="140"/>
+                                    <DataGridTextColumn Header="Değer" Binding="{Binding Value}" Width="*"/>
+                                    <DataGridTextColumn Header="Ne zaman" Binding="{Binding Ago}" Width="130"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </TabItem>
+                        <TabItem Header="TS / ham">
+                            <DockPanel>
+                                <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Raw}" SelectedItem="{Binding SelectedRaw}" DisplayMemberPath="Title" Margin="0,0,0,6"/>
+                                <TextBox Text="{Binding SelectedRaw.Text, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas, Courier New" FontSize="11.5"
+                                         TextWrapping="NoWrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+                            </DockPanel>
+                        </TabItem>
+                    </TabControl>
+                </DockPanel>
+            </Border>
+            <!-- Cihaz Karti: sol kenardan sürükleyerek genişlik (çift tık: varsayılan) -->
+            <Thumb x:Name="CardGrip" Grid.Column="3" Style="{DynamicResource PanelGripper}"
+                   Visibility="{Binding CardOpen, Converter={StaticResource BoolToVis}}"
+                   DragDelta="PanelGrip_DragDelta" DragCompleted="PanelGrip_DragCompleted" PreviewMouseLeftButtonDown="PanelGrip_MouseDown"
+                   ToolTip="Sürükleyerek genişlet / daralt · çift tık: varsayılan genişlik"/>
+        </Grid>
+
+        <!-- ==================== Durum cubugu ==================== -->
+        <Border Grid.Row="2" Background="{DynamicResource SurfaceBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="10,4">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Command="{Binding ToggleJobsCommand}" Margin="0" Padding="10,2">
+                    <TextBlock Text="İşler ▴"/>
+                </Button>
+                <TextBlock DockPanel.Dock="Left" Text="{Binding JobsText}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,20,0"/>
+                <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" Foreground="{DynamicResource MutedFg}" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+        </Border>
+
+        <!-- ==================== Isler cekmecesi ==================== -->
+        <Border Grid.Row="3" Height="230" Background="{DynamicResource Surface2Bg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
+                Visibility="{Binding JobsOpen, Converter={StaticResource BoolToVis}}">
+            <DockPanel Margin="10,6">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Content="Bitenleri temizle" Command="{Binding ClearJobsCommand}"/>
+                    <TextBlock Text="İşler — aynı anda en fazla 10 hedef (tüm ekranlar ortak). İptal yalnız bekleyen / çalışan işleri durdurur; tamamlanan sonuçlar korunur."
+                               Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <ListBox ItemsSource="{Binding Jobs}" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource PlainListItem}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="160"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <ProgressBar Grid.Column="1" Height="8" Margin="10,0" Value="{Binding Progress, Mode=OneWay}" Maximum="100"/>
+                                <Button Grid.Column="2" Content="İptal" Padding="10,1"
+                                        Command="{Binding DataContext.CancelJobCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                        Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- ==================== Komut paleti (Ctrl+K) ==================== -->
+        <Grid Grid.RowSpan="4" Background="{DynamicResource ScrimBg}" Panel.ZIndex="100"
+              Visibility="{Binding PaletteOpen, Converter={StaticResource BoolToVis}}" MouseDown="Scrim_MouseDown">
+            <Border Width="620" VerticalAlignment="Top" Margin="0,90,0,0" Style="{DynamicResource Card}" Padding="12" MouseDown="Palette_MouseDown">
+                <StackPanel>
+                    <TextBox x:Name="PaletteBox" Text="{Binding PaletteQuery, UpdateSourceTrigger=PropertyChanged}" FontSize="15" PreviewKeyDown="PaletteBox_PreviewKeyDown"/>
+                    <ListBox x:Name="PaletteList" ItemsSource="{Binding PaletteItems}" SelectedItem="{Binding SelectedPaletteItem}" MaxHeight="420" Margin="0,8,0,0"
+                             Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource PlainListItem}" MouseDoubleClick="PaletteList_DoubleClick">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Screen}" Foreground="{DynamicResource MutedFg}" Margin="12,0,0,0"/>
+                                    <TextBlock Text="{Binding Text}"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Style="{DynamicResource Muted}" Margin="0,6,0,0" Text="↑ ↓ ile seç, Enter ile çalıştır, Esc ile kapat."/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

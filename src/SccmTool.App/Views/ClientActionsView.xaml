@@ -1,0 +1,33 @@
+﻿<UserControl x:Class="SccmTool.App.ClientActionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SccmTool.App">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="İstemci Eylemleri" Style="{DynamicResource H1}"/>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <TextBlock Text="{Binding TargetHint}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+            <Button Content="İptal" Command="{Binding CancelCommand}"/>
+            <Button Content="Tabloyu temizle" Command="{Binding ClearTableCommand}"/>
+        </WrapPanel>
+        <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Cards}" Margin="0,0,0,6">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{DynamicResource Card}" Width="268" Padding="12" Margin="0,0,10,10">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Bottom" Content="Gönder" Command="{Binding Command}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Top">
+                                <TextBlock Style="{DynamicResource Icon}" Text="{Binding Glyph}" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0"/>
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" Width="215"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Description}" Style="{DynamicResource Muted}" Margin="0,4,0,0"/>
+                        </DockPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <local:ResultGrid View="{Binding Results}"/>
+    </DockPanel>
+</UserControl>
