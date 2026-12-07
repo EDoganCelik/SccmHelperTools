@@ -97,8 +97,10 @@ namespace SccmTool.Core
                 if (!string.IsNullOrWhiteSpace(pd))
                 {
                     string pxml = Encoding.UTF8.GetString(Convert.FromBase64String(pd)).TrimStart('﻿');
+                    // DTD / dış varlık işlenmez (XXE ve varlık genişletme saldırılarına kapalı)
                     var doc = new XmlDocument { XmlResolver = null };
-                    doc.LoadXml(pxml);
+                    using (var xr = XmlReader.Create(new System.IO.StringReader(pxml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
+                        doc.Load(xr);
                     if (doc.DocumentElement != null && doc.DocumentElement.ChildNodes.Count > 0) hasParams = true;
                 }
             }

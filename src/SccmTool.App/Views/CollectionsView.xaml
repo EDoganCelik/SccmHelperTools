@@ -19,6 +19,7 @@
             <Button Content="Hedefler ↔ koleksiyon" Command="{Binding CompareCommand}"/>
             <Button Content="Son işlemi geri al" Command="{Binding UndoCommand}"/>
             <Button Content="Bilgiyi yenile" Command="{Binding InfoCommand}"/>
+            <Button Content="Tanımları düzenle" Command="{Binding EditDefsCommand}" ToolTip="Koleksiyon kısayol tanımlarını ekle / sil (Tanımlar sekmesi)"/>
             <Button Content="İptal" Command="{Binding CancelCommand}"/>
             <TextBlock Text="{Binding TargetHint}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0"/>
         </WrapPanel>
@@ -57,11 +58,14 @@
                 </TabItem>
                 <TabItem Header="Tanımlar">
                     <DockPanel>
-                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
-                            <Button Content="Doğrula ve Kaydet" Command="{Binding SaveDefsCommand}" Style="{DynamicResource PrimaryButton}"/>
-                            <TextBlock Style="{DynamicResource Muted}" VerticalAlignment="Center" Text="Kısa Ad (gridde görünür) + Collection ID veya tam ad. Device Collection olmalı."/>
-                        </StackPanel>
-                        <DataGrid ItemsSource="{Binding Defs}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True" HeadersVisibility="All">
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <Button Content="+ Yeni tanım" Command="{Binding NewDefCommand}" ToolTip="Boş satır ekler: Kısa Ad + Collection ID (ya da tam ad) yazıp 'Doğrula ve Kaydet'"/>
+                            <Button Content="Seçili tanımı sil" Command="{Binding DeleteDefCommand}" ToolTip="Yalnız bu uygulamadaki tanım silinir; SCCM'deki koleksiyona dokunulmaz"/>
+                            <Button Content="Doğrula ve Kaydet" Command="{Binding SaveDefsCommand}" Style="{DynamicResource PrimaryButton}" Margin="12,0,0,0"/>
+                        </WrapPanel>
+                        <TextBlock DockPanel.Dock="Bottom" Style="{DynamicResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="Kısa Ad (gridde görünür) + Collection ID veya tam ad. Device Collection olmalı. Yeni tanımlar SCCM'den doğrulanarak kaydedilir; silme yalnız buradaki kısayolu kaldırır, SCCM'deki koleksiyonu silmez."/>
+                        <DataGrid ItemsSource="{Binding Defs}" SelectedItem="{Binding SelectedDef}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="False" HeadersVisibility="All" SelectionMode="Single">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Kısa Ad" Binding="{Binding Short, UpdateSourceTrigger=PropertyChanged}" Width="160"/>
                                 <DataGridTextColumn Header="Collection ID veya Ad" Binding="{Binding IdOrName, UpdateSourceTrigger=PropertyChanged}" Width="220"/>

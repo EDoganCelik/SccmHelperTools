@@ -142,6 +142,9 @@ namespace SccmTool.Core
                 u.Send(q, q.Length, ip, 137);
                 var ep = new IPEndPoint(IPAddress.Any, 0);
                 var b = u.Receive(ref ep);
+                // Yalnız sorgulanan IP'den, aynı işlem kimliğiyle (0x4E42) gelen yanıt kabul edilir (sahte yanıtla kimlik doğrulama atlatılamasın)
+                IPAddress target;
+                if (!IPAddress.TryParse(ip, out target) || !ep.Address.Equals(target) || b == null || b.Length < 2 || b[0] != 0x4E || b[1] != 0x42) return null;
                 return Parse(b);
             }
             catch { return null; }

@@ -46,6 +46,13 @@ namespace SccmTool.App
         public ICommand CompareCommand { get; private set; }
         public ICommand UndoCommand { get; private set; }
         public ICommand ReadMembershipCommand { get; private set; }
+        public ICommand NewDefCommand { get; private set; }
+        public ICommand DeleteDefCommand { get; private set; }
+        public ICommand EditDefsCommand { get; private set; }
+
+        private object _selectedDef;
+        /// <summary>Tanımlar tablosunda seçili satır (yeni satır yer tutucusu da gelebilir; o yüzden object).</summary>
+        public object SelectedDef { get { return _selectedDef; } set { SetProperty(ref _selectedDef, value); } }
 
         public CollectionsViewModel()
         {
@@ -67,6 +74,9 @@ namespace SccmTool.App
             CompareCommand = new RelayCommand(Compare, () => _selected != null && H.Connected);
             UndoCommand = new RelayCommand(Undo, () => H.Connected);
             ReadMembershipCommand = new RelayCommand(ReadMembership, () => !IsBusy && H.Connected);
+            NewDefCommand = new RelayCommand(NewDef, () => !_validating);
+            DeleteDefCommand = new RelayCommand(DeleteDef, () => !_validating && _selectedDef is CollDefRow);
+            EditDefsCommand = new RelayCommand(() => TabIndex = 3);
             LoadDefs();
             H.SiteChanged += (s, e) => { if (H.Connected) LoadInfo(); };
         }
@@ -105,6 +115,39 @@ namespace SccmTool.App
             foreach (var c in H.S.Collections) CollectionsList.Add(c);
             _selected = CollectionsList.FirstOrDefault(c => c.Id == keep) ?? CollectionsList.FirstOrDefault();
             OnPropertyChanged("SelectedCollection");
+        }
+
+        /// <summary>Yeni boş tanım satırı ekler ve seçer; doldurduktan sonra "Doğrula ve Kaydet".</summary>
+        private void NewDef()
+        {
+            TabIndex = 3;
+            var r = new CollDefRow { Validation = "yeni — doldurup 'Doğrula ve Kaydet'e basın" };
+            Defs.Add(r);
+            SelectedDef = r;
+        }
+
+        /// <summary>
+        /// Seçili tanımı siler. Yalnız bu uygulamadaki KISAYOL tanımı silinir; SCCM'deki koleksiyona ve üyelerine dokunulmaz.
+        /// Kayıtlı bir tanımsa onaydan sonra hemen kaydedilir (SCCM bağlantısı gerekmez).
+        /// </summary>
+        private void DeleteDef()
+        {
+            var r = _selectedDef as CollDefRow;
+            if (r == null) return;
+            var saved = H.S.Collections.FirstOrDefault(c => string.Equals(c.Id, r.IdOrName.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (saved == null) { Defs.Remove(r); SelectedDef = null; return; }   // henüz kaydedilmemiş satır
+            if (!Ui.Confirm("'" + saved.Short + "' (" + saved.Name + " [" + saved.Id + "]) tanımı silinsin mi?\n\n" +
+                            "Yalnız bu uygulamadaki tanım silinir; SCCM'deki koleksiyon ve üyeleri DEĞİŞMEZ.", "Koleksiyon tanımını sil")) return;
+            H.S.Collections = H.S.Collections.Where(c => !ReferenceEquals(c, saved)).ToList();
+            H.SaveSettings();
+            H.Log(Module, "-", "Koleksiyon tanimi silindi", OpState.Ok, saved.Short + ": " + saved.Name + " [" + saved.Id + "]");
+            // kaydedilmemiş diğer satırlar korunur
+            var pending = Defs.Where(x => !ReferenceEquals(x, r) && !H.S.Collections.Any(c => string.Equals(c.Id, x.IdOrName.Trim(), StringComparison.OrdinalIgnoreCase))
+                                          && (x.Short + x.IdOrName).Trim().Length > 0).ToList();
+            LoadDefs();
+            foreach (var p in pending) Defs.Add(p);
+            SelectedDef = null;
+            H.Status("Koleksiyon tanımı silindi: " + saved.Short);
         }
 
         private void SaveDefs()
