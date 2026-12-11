@@ -338,7 +338,13 @@ namespace SccmTool.Core
                 r.Text = r.Ok ? "Çalıştırma istendi" : "ExecuteProgram reddedildi " + HexCode.Always(rv);
                 r.Detail = "CCM_ProgramsManager.ExecuteProgram PackageID=" + p.PackageId + " ProgramID=" + p.ProgramId + " (" + p.Type + ") -> ReturnValue=" + HexCode.Always(rv);
             }
-            catch (Exception ex) { Fail(r, ex, "ExecuteProgram"); }
+            catch (Exception ex)
+            {
+                Fail(r, ex, "ExecuteProgram");
+                // Yazılım Merkezi listesinde olmayan (yalnız politikadaki) dağıtımı istemci çalıştırmayı reddedebilir
+                if (p.PolicyOnly && WmiErrorClassifier.Classify(ex).Kind == WmiFailKind.Access)
+                    r.Text = "İstemci reddetti: bu dağıtım Yazılım Merkezi'nde görünmüyor, ExecuteProgram ile çalıştırılamaz (yetki sorunu değil).";
+            }
             return r;
         }
 

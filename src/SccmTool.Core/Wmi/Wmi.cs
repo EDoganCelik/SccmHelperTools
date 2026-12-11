@@ -196,6 +196,7 @@ namespace SccmTool.Core
         public static WmiFailure Classify(Exception ex)
         {
             var kind = WmiFailKind.Other;
+            bool wbemDenied = false;   // 0x80041003: bağlantı kuruldu, hedef bu ad alanına / işleme izin vermedi
             string first = ex == null ? "" : (ex.Message ?? "");
             for (Exception e = ex; e != null; e = e.InnerException)
             {
@@ -203,7 +204,7 @@ namespace SccmTool.Core
                 if (me != null)
                 {
                     if (me.ErrorCode == ManagementStatus.InvalidNamespace) { kind = WmiFailKind.NoAgent; break; }
-                    if (me.ErrorCode == ManagementStatus.AccessDenied) { kind = WmiFailKind.Access; break; }
+                    if (me.ErrorCode == ManagementStatus.AccessDenied) { kind = WmiFailKind.Access; wbemDenied = true; break; }
                 }
                 if (e is UnauthorizedAccessException) { kind = WmiFailKind.Access; break; }
                 var ce = e as COMException;
@@ -221,6 +222,7 @@ namespace SccmTool.Core
                 if (Rx(first, "Invalid namespace|0x8004100E")) kind = WmiFailKind.NoAgent;
                 else if (Rx(first, "RPC server|0x800706BA|0x800706BE")) kind = WmiFailKind.Rpc;
                 else if (Rx(first, "Access is denied|0x80070005")) kind = WmiFailKind.Access;
+                else if (Rx(first, "Access denied|0x80041003")) { kind = WmiFailKind.Access; wbemDenied = true; }
                 else if (Rx(first, "target principal name is incorrect|0x80090322")) kind = WmiFailKind.Identity;
             }
             var f = new WmiFailure { Kind = kind };
@@ -228,7 +230,11 @@ namespace SccmTool.Core
             {
                 case WmiFailKind.NoAgent: f.Text = "SCCM ajani bulunmuyor (root\\ccm namespace'i yok)."; f.Reason = Reason.NoCcmAgent; break;
                 case WmiFailKind.Rpc: f.Text = "RPC sunucusu kullanilamiyor (makine kapali/firewall)."; f.Reason = Reason.RpcUnavailable; break;
-                case WmiFailKind.Access: f.Text = "Erisim engellendi (hedefte yerel admin yetkisi gerekli)."; f.Reason = Reason.AccessDenied; break;
+                case WmiFailKind.Access:
+                    f.Text = wbemDenied
+                        ? "Erisim engellendi (WMI 0x80041003): baglanti kuruldu ancak hedef bu ad alanina / isleme izin vermedi. Yerel admin olsaniz da bazi SCCM ad alanlari ve metotlari kisitlidir."
+                        : "Erisim engellendi (0x80070005): hedef WMI/DCOM baglantisini reddetti. Hesabin hedefte yerel admin oldugunu, UAC uzak kisitlamasini ve DCOM izinlerini kontrol edin.";
+                    f.Reason = Reason.AccessDenied; break;
                 case WmiFailKind.Identity: f.Text = "Kerberos hedef adi uyusmuyor (IP baska cihazda olabilir)."; f.Reason = Reason.IpOnOtherDevice; break;
                 default: f.Text = first; f.Reason = Reason.OperationError; break;
             }
