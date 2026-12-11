@@ -16,6 +16,9 @@ namespace SccmTool.App
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            // App.config'teki <defaultProxy enabled="false"/> ile ayni: tek exe dagitiminda .config olmasa da
+            // sistem proxy'si / otomatik proxy kesfi (WPAD) kullanilmaz. Uygulama HTTP kullanmaz; bu ek bir emniyettir.
+            System.Net.WebRequest.DefaultWebProxy = null;
             // Tarih/sayi bicimleri Turkce; WQL / ID karsilastirmalari kod tarafinda InvariantCulture / OrdinalIgnoreCase ile yapilir.
             FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag)));
             DispatcherUnhandledException += (s, a) =>

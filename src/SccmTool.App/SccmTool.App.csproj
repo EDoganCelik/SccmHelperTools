@@ -47,9 +47,10 @@
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <PlatformTarget>x64</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <DebugType>pdbonly</DebugType>
+    <DebugType>none</DebugType>
     <Optimize>true</Optimize>
     <OutputPath>bin\Release\</OutputPath>
+    <DebugSymbols>false</DebugSymbols>
     <DefineConstants>TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
   </PropertyGroup>
@@ -211,12 +212,83 @@
     <None Include="App.config" />
     <None Include="app.manifest" />
   </ItemGroup>
+  <!--
+    TEK EXE: SccmTool.Core kaynak dosyalari bu projeye BAGLANTI (Link) olarak derlenir; ayri SccmTool.Core.dll uretilmez/kopyalanmaz.
+    Harici arac (ILMerge, Costura vb.) veya NuGet YOK. Kaynaklar tek yerde kalir: ..\SccmTool.Core altinda duzenlenir.
+    Core'a yeni .cs eklenirse buraya da eklenmelidir (SccmTool.Core.csproj ile ayni liste).
+  -->
   <ItemGroup>
-    <ProjectReference Include="..\SccmTool.Core\SccmTool.Core.csproj">
-      <Project>{3B8F2C1A-6E4D-4F7A-9C21-5D0E8A7B1C11}</Project>
-      <Name>SccmTool.Core</Name>
-    </ProjectReference>
+    <Reference Include="System.ServiceModel" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\SccmTool.Core\Checks\DeviceCheck.cs">
+      <Link>Core\Checks\DeviceCheck.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Client\Client.cs">
+      <Link>Core\Client\Client.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Client\PowerState.cs">
+      <Link>Core\Client\PowerState.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Client\HostInfo.cs">
+      <Link>Core\Client\HostInfo.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Client\SoftwareCenter.cs">
+      <Link>Core\Client\SoftwareCenter.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Client\UpdateStatus.cs">
+      <Link>Core\Client\UpdateStatus.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Common\Common.cs">
+      <Link>Core\Common\Common.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Directory\AdCache.cs">
+      <Link>Core\Directory\AdCache.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Directory\Adws.cs">
+      <Link>Core\Directory\Adws.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Execution\Execution.cs">
+      <Link>Core\Execution\Execution.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Infra\Infra.cs">
+      <Link>Core\Infra\Infra.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Infra\Settings.cs">
+      <Link>Core\Infra\Settings.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Network\Network.cs">
+      <Link>Core\Network\Network.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Parser\Parser.cs">
+      <Link>Core\Parser\Parser.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Reach\Reach.cs">
+      <Link>Core\Reach\Reach.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Services\Services.cs">
+      <Link>Core\Services\Services.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\SmsProvider\Collections.cs">
+      <Link>Core\SmsProvider\Collections.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\SmsProvider\Scripts.cs">
+      <Link>Core\SmsProvider\Scripts.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\SmsProvider\SmsSite.cs">
+      <Link>Core\SmsProvider\SmsSite.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\TaskSequence\TaskSequence.cs">
+      <Link>Core\TaskSequence\TaskSequence.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\Wmi\Wmi.cs">
+      <Link>Core\Wmi\Wmi.cs</Link>
+    </Compile>
+  </ItemGroup>
+  <!-- Release: yalniz SccmTool.exe kalsin. Ayarlar koda tasindi (App.OnStartup); .config ve .pdb gerekmez. -->
+  <Target Name="SccmToolStandaloneOutput" AfterTargets="Build" Condition=" '$(Configuration)' == 'Release' ">
+    <Delete Files="$(OutDir)$(TargetFileName).config;$(OutDir)$(TargetName).pdb;$(OutDir)SccmTool.Core.dll;$(OutDir)SccmTool.Core.pdb" />
+  </Target>
   <ItemGroup>
     <BootstrapperPackage Include=".NETFramework,Version=v4.8">
       <Visible>False</Visible>
