@@ -354,6 +354,7 @@
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="İşaretlilere:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0"/>
                         <Button Content="Çalıştır" Command="{Binding BulkRunPackagesCommand}" Style="{DynamicResource PrimaryButton}" ToolTip="CCM_ProgramsManager.ExecuteProgram"/>
+                        <Button Content="Yeniden çalıştır (Rerun)" Command="{Binding BulkRerunPackagesCommand}" Margin="6,0,0,0" ToolTip="Right Click Tools 'Rerun Deployment' yöntemi: politika RerunAlways + zorunlu, ardından zamanlama tetiklenir. Yazılım Merkezi'nde görünmeyen dağıtımlarda da çalışır."/>
                     </WrapPanel>
                     <DataGrid ItemsSource="{Binding PackagesView}" Style="{StaticResource ScGrid}">
                         <DataGrid.GroupStyle><StaticResource ResourceKey="ScGroupStyle"/></DataGrid.GroupStyle>
@@ -364,11 +365,12 @@
                             <DataGridTextColumn Header="Bilgi" Binding="{Binding Info}" Width="260" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Hata kodu" Binding="{Binding ErrorCode}" Width="110" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Son işlem (bu oturum)" Binding="{Binding LastAction}" Width="260" IsReadOnly="True"/>
-                            <DataGridTemplateColumn Header="Bu cihazda" Width="125">
+                            <DataGridTemplateColumn Header="Bu cihazda" Width="235">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
                                             <Button Content="Çalıştır" Style="{StaticResource RowBtn}" Command="{Binding DataContext.RowRunCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                            <Button Content="Yeniden çalıştır" Style="{StaticResource RowBtn}" Command="{Binding DataContext.RowRerunCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="Rerun Deployment (politika RerunAlways + zorunlu, zamanlama tetiklenir)"/>
                                             <Button Content="Kart" Style="{StaticResource RowBtn}" Command="{Binding DataContext.RowCardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
                                         </StackPanel>
                                     </DataTemplate>
@@ -391,6 +393,7 @@
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <TextBlock Text="İşaretlilere:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0"/>
                         <Button Content="Çalıştır" Command="{Binding BulkRunTsCommand}" Style="{DynamicResource PrimaryButton}" ToolTip="Onayda ayrıca 'etkisini anladım' kutusu istenir"/>
+                        <Button Content="Yeniden çalıştır (Rerun)" Command="{Binding BulkRerunTsCommand}" Margin="6,0,0,0" ToolTip="Right Click Tools 'Rerun Deployment' yöntemi: politika RerunAlways + zorunlu, ardından zamanlama tetiklenir. Yazılım Merkezi'nde görünmeyen dağıtımlarda da çalışır."/>
                     </WrapPanel>
                     <DataGrid ItemsSource="{Binding TsView}" Style="{StaticResource ScGrid}">
                         <DataGrid.GroupStyle><StaticResource ResourceKey="ScGroupStyle"/></DataGrid.GroupStyle>
@@ -401,11 +404,12 @@
                             <DataGridTextColumn Header="Bilgi" Binding="{Binding Info}" Width="260" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Hata kodu" Binding="{Binding ErrorCode}" Width="110" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Son işlem (bu oturum)" Binding="{Binding LastAction}" Width="260" IsReadOnly="True"/>
-                            <DataGridTemplateColumn Header="Bu cihazda" Width="125">
+                            <DataGridTemplateColumn Header="Bu cihazda" Width="235">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
                                             <Button Content="Çalıştır" Style="{StaticResource RowBtn}" Command="{Binding DataContext.RowRunCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                            <Button Content="Yeniden çalıştır" Style="{StaticResource RowBtn}" Command="{Binding DataContext.RowRerunCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="Rerun Deployment (politika RerunAlways + zorunlu, zamanlama tetiklenir)"/>
                                             <Button Content="Kart" Style="{StaticResource RowBtn}" Command="{Binding DataContext.RowCardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
                                         </StackPanel>
                                     </DataTemplate>

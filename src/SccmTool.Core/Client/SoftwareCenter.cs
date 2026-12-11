@@ -322,6 +322,99 @@ namespace SccmTool.Core
             return string.Join(" · ", notes);
         }
 
+        /// <summary>
+        /// Right Click Tools "Rerun Deployment" ile aynı yöntem (paket / Task Sequence). CİHAZDA DEĞİŞİKLİK YAPAR:
+        ///  1) root\ccm\Policy\Machine\ActualConfig içindeki CCM_SoftwareDistribution / CCM_TaskSequence politikasında
+        ///     ADV_RepeatRunBehavior = RerunAlways ve ADV_MandatoryAssignments = true yapılır (Put),
+        ///  2) dağıtımın zamanlama kimliği root\ccm\scheduler CCM_Scheduler_History'den (yoksa
+        ///     CCM_Scheduler_ScheduledMessage'tan) bulunur,
+        ///  3) root\ccm SMS_Client.TriggerSchedule(sScheduleID) çağrılır.
+        /// Yazılım Merkezi'nde görünmeyen (zorunlu / gizli) dağıtımlar da böyle çalıştırılır.
+        /// Politika değişikliği istemcinin bir sonraki makine politikası güncellemesinde sunucudaki değerlere döner.
+        /// </summary>
+        public static ScActionResult RerunDeployment(string host, ScProgram p)
+        {
+            var r = new ScActionResult();
+            var steps = new List<string>();
+            try
+            {
+                var ps = WmiConnector.Connect(host, PolicyRoot + "\\Machine\\ActualConfig");
+                var cands = WmiConnector.Query(ps, "SELECT * FROM CCM_SoftwareDistribution WHERE PKG_PackageID='" + Wql(p.PackageId) + "'", TimeSpan.FromSeconds(90))
+                    .Where(o => p.IsTaskSequence || p.ProgramId.Length == 0 || string.Equals(o.Str("PRG_ProgramID"), p.ProgramId, StringComparison.OrdinalIgnoreCase))
+                    .Where(o => p.AdvertisementId.Length == 0 || string.Equals(o.Str("ADV_AdvertisementID"), p.AdvertisementId, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (cands.Count == 0)
+                {
+                    r.Text = "Makine politikasında bu dağıtım yok (kullanıcıya hedefli olabilir); yeniden çalıştırılamadı";
+                    r.Detail = "Rerun: CCM_SoftwareDistribution PKG_PackageID=" + p.PackageId + " ProgramID=" + p.ProgramId + " bulunamadi";
+                    return r;
+                }
+
+                // zamanlaması olan ilk advertisement seçilir
+                ManagementObject pol = null; string sched = null;
+                foreach (var c in cands)
+                {
+                    sched = FindSchedule(host, c.Str("ADV_AdvertisementID"), p.PackageId);
+                    if (sched != null) { pol = c; break; }
+                }
+                if (pol == null)
+                {
+                    r.Text = "Dağıtımın istemci zamanlaması bulunamadı (hiç çalışmamış 'Available' dağıtım olabilir; Çalıştır'ı deneyin)";
+                    r.Detail = "Rerun: " + string.Join(", ", cands.Select(c => c.Str("ADV_AdvertisementID"))) + " icin CCM_Scheduler_History / ScheduledMessage kaydi yok";
+                    return r;
+                }
+                string adv = pol.Str("ADV_AdvertisementID");
+
+                pol["ADV_RepeatRunBehavior"] = "RerunAlways";
+                pol["ADV_MandatoryAssignments"] = true;
+                pol.Put();
+                steps.Add("politika " + adv + ": ADV_RepeatRunBehavior=RerunAlways, ADV_MandatoryAssignments=True");
+
+                var cc = WmiConnector.Connect(host, "root\\ccm");
+                var res = WmiConnector.InvokeClassMethod(cc, "SMS_Client", "TriggerSchedule", new Dictionary<string, object> { { "sScheduleID", sched } });
+                long rv = res != null ? (WmiExt.ToLong(res.Prop("ReturnValue")) ?? 0) : 0;
+                steps.Add("SMS_Client.TriggerSchedule(" + sched + ") -> " + HexCode.Always(rv));
+                r.Ok = rv == 0;
+                r.Text = r.Ok ? "Yeniden çalıştırma istendi (" + adv + ")" : "TriggerSchedule reddedildi " + HexCode.Always(rv);
+                r.Detail = "Rerun " + (p.IsTaskSequence ? "TS " : "paket ") + p.PackageId + "/" + p.ProgramId + ": " + string.Join(" | ", steps);
+            }
+            catch (Exception ex)
+            {
+                Fail(r, ex, "Rerun (" + string.Join(" | ", steps) + ")");
+            }
+            return r;
+        }
+
+        /// <summary>Zamanlama kimliği: "ADVID-PKGID-xxxxxxxx" biçimi; önce geçmiş, sonra politika.</summary>
+        private static string FindSchedule(string host, string adv, string pkg)
+        {
+            if (string.IsNullOrEmpty(adv)) return null;
+            Func<string, bool> match = id => id.IndexOf(adv, StringComparison.OrdinalIgnoreCase) >= 0 && id.IndexOf(pkg, StringComparison.OrdinalIgnoreCase) >= 0;
+            try
+            {
+                var s = WmiConnector.Connect(host, "root\\ccm\\scheduler");
+                foreach (var o in WmiConnector.Query(s, "SELECT ScheduleID FROM CCM_Scheduler_History WHERE ScheduleID LIKE '%" + Wql(adv) + "%'", TimeSpan.FromSeconds(60)))
+                {
+                    string id = o.Str("ScheduleID");
+                    if (match(id)) return id;
+                }
+            }
+            catch { }
+            try
+            {
+                var ps = WmiConnector.Connect(host, PolicyRoot + "\\Machine\\ActualConfig");
+                foreach (var o in WmiConnector.Query(ps, "SELECT ScheduledMessageID FROM CCM_Scheduler_ScheduledMessage WHERE ScheduledMessageID LIKE '%" + Wql(adv) + "%'", TimeSpan.FromSeconds(60)))
+                {
+                    string id = o.Str("ScheduledMessageID");
+                    if (match(id)) return id;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static string Wql(string s) { return (s ?? "").Replace("\\", "\\\\").Replace("'", "\\'"); }
+
         public static ScActionResult RunProgram(string host, ScProgram p)
         {
             var r = new ScActionResult();
@@ -343,7 +436,7 @@ namespace SccmTool.Core
                 Fail(r, ex, "ExecuteProgram");
                 // Yazılım Merkezi listesinde olmayan (yalnız politikadaki) dağıtımı istemci çalıştırmayı reddedebilir
                 if (p.PolicyOnly && WmiErrorClassifier.Classify(ex).Kind == WmiFailKind.Access)
-                    r.Text = "İstemci reddetti: bu dağıtım Yazılım Merkezi'nde görünmüyor, ExecuteProgram ile çalıştırılamaz (yetki sorunu değil).";
+                    r.Text = "ExecuteProgram reddedildi (dağıtım Yazılım Merkezi'nde görünmüyor); 'Yeniden çalıştır' kullanın.";
             }
             return r;
         }

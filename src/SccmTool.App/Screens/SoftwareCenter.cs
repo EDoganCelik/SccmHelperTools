@@ -175,6 +175,9 @@ namespace SccmTool.App
         public ICommand RowUninstallCommand { get; private set; }
         public ICommand RowRepairCommand { get; private set; }
         public ICommand RowRunCommand { get; private set; }
+        public ICommand RowRerunCommand { get; private set; }
+        public ICommand BulkRerunPackagesCommand { get; private set; }
+        public ICommand BulkRerunTsCommand { get; private set; }
         public ICommand RowEvaluateCommand { get; private set; }
         public ICommand RowCardCommand { get; private set; }
         public ICommand RowRereadCommand { get; private set; }
@@ -218,6 +221,7 @@ namespace SccmTool.App
             RowUninstallCommand = new RelayCommand(p => RowAction(p as ScEntry, "Uninstall"), rowOk);
             RowRepairCommand = new RelayCommand(p => RowAction(p as ScEntry, "Repair"), rowOk);
             RowRunCommand = new RelayCommand(p => RowAction(p as ScEntry, "Run"), rowOk);
+            RowRerunCommand = new RelayCommand(p => RowAction(p as ScEntry, "Rerun"), rowOk);
             RowEvaluateCommand = new RelayCommand(p => RowAction(p as ScEntry, "Evaluate"), rowOk);
             RowCardCommand = new RelayCommand(p => { var e = p as ScEntry; var h = e != null ? e.Host : p as string; if (!string.IsNullOrEmpty(h)) H.Main.OpenCard(h, null); });
             RowRereadCommand = new RelayCommand(p => { var h = p as string; if (!string.IsNullOrEmpty(h)) Load(new[] { h }); }, p => !IsBusy);
@@ -228,6 +232,8 @@ namespace SccmTool.App
             BulkInstallUpdatesCommand = new RelayCommand(() => Bulk(UpdateEntries, "Install"), idle);
             BulkRunPackagesCommand = new RelayCommand(() => Bulk(PackageEntries, "Run"), idle);
             BulkRunTsCommand = new RelayCommand(() => Bulk(TsEntries, "Run"), idle);
+            BulkRerunPackagesCommand = new RelayCommand(() => Bulk(PackageEntries, "Rerun"), idle);
+            BulkRerunTsCommand = new RelayCommand(() => Bulk(TsEntries, "Rerun"), idle);
             BulkEvaluateCommand = new RelayCommand(() => Bulk(BaselineEntries, "Evaluate"), idle);
         }
 
@@ -530,8 +536,8 @@ namespace SccmTool.App
         private static string OpName(string category, string action)
         {
             if (category == "Uyumluluk") return "Uyumluluk degerlendir";
-            if (category == "Paket") return "Paket calistir";
-            if (category == "Task Sequence") return "TS calistir";
+            if (category == "Paket") return action == "Rerun" ? "Paket yeniden calistir (Rerun)" : "Paket calistir";
+            if (category == "Task Sequence") return action == "Rerun" ? "TS yeniden calistir (Rerun)" : "TS calistir";
             if (category == "Güncelleştirme") return "Guncellestirme yukle";
             return "Uygulama " + (action == "Install" ? "yukle" : action == "Uninstall" ? "kaldir" : "onar");
         }
@@ -539,8 +545,8 @@ namespace SccmTool.App
         private static string OpNameTr(string category, string action)
         {
             if (category == "Uyumluluk") return "Uyumluluk değerlendir";
-            if (category == "Paket") return "Paket çalıştır";
-            if (category == "Task Sequence") return "Task Sequence çalıştır";
+            if (category == "Paket") return action == "Rerun" ? "Paket yeniden çalıştır (Rerun)" : "Paket çalıştır";
+            if (category == "Task Sequence") return action == "Rerun" ? "Task Sequence yeniden çalıştır (Rerun)" : "Task Sequence çalıştır";
             if (category == "Güncelleştirme") return "Güncelleştirme yükle";
             return "Uygulama " + SoftwareCenterService.ActionName(action).ToLowerInvariant();
         }
@@ -579,6 +585,10 @@ namespace SccmTool.App
                 ack = "Seçilen cihazlarda TS başlatılmasının etkisini anladım";
             }
             else if (category == "Uygulama" && action == "Uninstall") warn = "Uygulama seçilen cihazlardan KALDIRILACAK. Kullanıcılar açıksa çalışmaları etkilenebilir.";
+            if ((category == "Paket" || category == "Task Sequence") && (action == "Rerun" || entries.Any(e => ((ScProgram)e.Item).PolicyOnly)))
+                warn = (warn != null ? warn + "\n\n" : "") +
+                       "Yeniden çalıştırma (Right Click Tools 'Rerun' yöntemi): cihazdaki dağıtım politikası 'her zaman yeniden çalıştır + zorunlu' yapılıp " +
+                       "dağıtımın zamanlaması tetiklenir. Program / TS daha önce çalışmış olsa da tekrar çalışır. Politika bir sonraki makine politikası güncellemesinde sunucudaki ayarlara döner.";
             var c = ConfirmDialog.Show(op + " (" + entries.Count + " satır)", what, hosts, single ? "satırdaki tek cihaz" : "işaretli satırlar", null, warn, ack);
             if (c == null) return;
             string logOp = OpName(category, action);
@@ -635,7 +645,12 @@ namespace SccmTool.App
                 ScActionResult r;
                 if (category == "Uygulama") r = SoftwareCenterService.AppAction(host, (ScApp)e.Item, action);
                 else if (category == "Uyumluluk") r = SoftwareCenterService.EvaluateBaseline(host, (ScBaseline)e.Item);
-                else r = SoftwareCenterService.RunProgram(host, (ScProgram)e.Item);
+                else
+                {
+                    var prog = (ScProgram)e.Item;
+                    // Yazılım Merkezi'nde görünmeyen dağıtım ExecuteProgram'ı reddeder: doğrudan Rerun yöntemi
+                    r = action == "Rerun" || prog.PolicyOnly ? SoftwareCenterService.RerunDeployment(host, prog) : SoftwareCenterService.RunProgram(host, prog);
+                }
                 res.Add(Tuple.Create(e, r));
             }
             return res;
