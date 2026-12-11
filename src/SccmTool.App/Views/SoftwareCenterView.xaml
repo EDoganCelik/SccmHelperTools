@@ -6,8 +6,24 @@
         <local:ScGroupSummaryConverter x:Key="GroupSummary"/>
         <local:ScGroupKindConverter x:Key="GroupKind"/>
 
+        <!-- Sağ tık: cihaz adını / satırı kopyala (her satıra ayrı menü örneği) -->
+        <ContextMenu x:Key="ScRowMenu" x:Shared="False">
+            <MenuItem Header="Cihaz adını kopyala" Command="{x:Static local:ScCopy.Host}"
+                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+            <MenuItem Header="Satırı kopyala" Command="{x:Static local:ScCopy.Row}"
+                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+            <Separator/>
+            <MenuItem Header="Bu gruptaki cihaz adlarını kopyala" Command="{x:Static local:ScCopy.GroupHosts}"
+                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+            <MenuItem Header="İşaretli satırların cihaz adlarını kopyala" Command="{x:Static local:ScCopy.CheckedHosts}"
+                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+            <MenuItem Header="Listedeki tüm cihaz adlarını kopyala" Command="{x:Static local:ScCopy.AllHosts}"
+                      CommandParameter="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        </ContextMenu>
+
         <!-- Satır rengi: ok / warn / fail (Kind) -->
         <Style x:Key="ScRow" TargetType="DataGridRow">
+            <Setter Property="ContextMenu" Value="{StaticResource ScRowMenu}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Kind}" Value="ok"><Setter Property="Background" Value="{DynamicResource OkBg}"/></DataTrigger>
                 <DataTrigger Binding="{Binding Kind}" Value="warn"><Setter Property="Background" Value="{DynamicResource WarnBg}"/></DataTrigger>
@@ -22,7 +38,10 @@
             <Setter Property="AutoGenerateColumns" Value="False"/>
             <Setter Property="CanUserAddRows" Value="False"/>
             <Setter Property="CanUserDeleteRows" Value="False"/>
-            <Setter Property="CanUserSortColumns" Value="False"/>
+            <Setter Property="CanUserSortColumns" Value="True"/>
+            <!-- Başlığa tıklayınca sıralama; gruplar korunur, sıralama grup İÇİNDE yapılır.
+                 DataGrid.Sorting yönlendirilmiş olay olmadığı için Loaded'da bağlanır (kod: ScGrid_Loaded). -->
+            <EventSetter Event="Loaded" Handler="ScGrid_Loaded"/>
             <Setter Property="SelectionMode" Value="Single"/>
             <Setter Property="SelectionUnit" Value="FullRow"/>
             <Setter Property="HeadersVisibility" Value="Column"/>

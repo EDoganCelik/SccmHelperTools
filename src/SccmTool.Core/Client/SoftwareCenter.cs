@@ -230,7 +230,7 @@ namespace SccmTool.Core
                 p.StatusText = ProgramStatusText(p, ev);
                 p.Kind = err != 0 || p.LastRunStatus.IndexOf("fail", StringComparison.OrdinalIgnoreCase) >= 0 ? "fail"
                        : p.LastRunStatus.IndexOf("succe", StringComparison.OrdinalIgnoreCase) >= 0 ? "ok"
-                       : IsInProgress(ev) ? "warn" : "";
+                       : IsRunningStatus(p.LastRunStatus) ? "warn" : "";
                 list.Add(p);
             }
             return list.OrderByDescending(x => x.IsTaskSequence).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -401,11 +401,23 @@ namespace SccmTool.Core
             }
         }
 
+        /// <summary>
+        /// Paket / Task Sequence durumu. ÖNEMLİ: CCM_Program.EvaluationState için Microsoft bir değer tablosu yayımlamıyor;
+        /// uygulama tablosu (CCM_SoftwareBase, 0-27) programlara UYGULANMAZ. Eskiden bu tabloyla çevrildiği için
+        /// ör. 17 değeri yanlışlıkla "Kullanıcı oturumu bekleniyor" olarak görünüyordu. Artık yalnız istemcinin kendi
+        /// LastRunStatus metni gösterilir; EvaluationState ham sayı olarak eklenir (yorum yapılmaz).
+        /// </summary>
         private static string ProgramStatusText(ScProgram p, int ev)
         {
-            if (IsInProgress(ev)) return AppEvaluationText(ev);
-            if (p.LastRunStatus.Length > 0) return p.LastRunStatus + (p.LastRunTime.Length > 0 ? " (" + p.LastRunTime + ")" : "");
-            return "Henüz çalışmadı";
+            string raw = ev != 0 ? " [EvaluationState=" + ev.ToString(CultureInfo.InvariantCulture) + "]" : "";
+            if (p.LastRunStatus.Length > 0) return p.LastRunStatus + (p.LastRunTime.Length > 0 ? " (" + p.LastRunTime + ")" : "") + raw;
+            return "Henüz çalışmadı" + raw;
+        }
+
+        private static bool IsRunningStatus(string s)
+        {
+            return s.IndexOf("running", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("progress", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("waiting", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         /// <summary>

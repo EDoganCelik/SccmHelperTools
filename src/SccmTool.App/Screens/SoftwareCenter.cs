@@ -691,4 +691,62 @@ namespace SccmTool.App
             yield return new PaletteCommand { Text = "Yazılım Merkezi: yeniden oku", Screen = Title, Execute = () => RereadCommand.Execute(null) };
         }
     }
+    /// <summary>
+    /// Uzak Yazılım Merkezi tablolarında sağ tık menüsü: cihaz adlarını panoya kopyalar (yalnız yerel pano; ağ erişimi yok).
+    /// Parametre: menünün açıldığı DataGridRow (ContextMenu.PlacementTarget).
+    /// </summary>
+    public static class ScCopy
+    {
+        public static readonly ICommand Host = new RelayCommand(p => Put(new[] { HostOf(RowItem(p)) }));
+
+        public static readonly ICommand Row = new RelayCommand(p =>
+        {
+            var it = RowItem(p);
+            var e = it as ScEntry;
+            if (e != null) { Ui.CopyText(string.Join("\t", new[] { e.Host, e.GroupTitle ?? "", e.StatusText ?? "", e.ErrorCode ?? "", e.LastAction ?? "" })); return; }
+            var h = it as ScHostRow;
+            if (h != null) Ui.CopyText(string.Join("\t", new[] { h.Host, h.Status ?? "", h.Summary ?? "", h.User ?? "", h.CcmExec ?? "", h.Online ?? "" }));
+        });
+
+        /// <summary>Aynı gruptaki (aynı uygulama / güncelleştirme / paket / TS / uyumluluk) görünen tüm cihazlar.</summary>
+        public static readonly ICommand GroupHosts = new RelayCommand(p =>
+        {
+            var e = RowItem(p) as ScEntry;
+            if (e == null) return;
+            Put(GridItems(p).OfType<ScEntry>().Where(x => x.GroupKey == e.GroupKey).Select(x => x.Host));
+        }, p => RowItem(p) is ScEntry);
+
+        public static readonly ICommand CheckedHosts = new RelayCommand(p =>
+            Put(GridItems(p).OfType<ScEntry>().Where(x => x.IsChecked).Select(x => x.Host)),
+            p => GridItems(p).OfType<ScEntry>().Any(x => x.IsChecked));
+
+        /// <summary>Bu tabloda (filtre uygulanmış hâliyle) görünen tüm cihazlar.</summary>
+        public static readonly ICommand AllHosts = new RelayCommand(p => Put(GridItems(p).Select(HostOf)));
+
+        private static object RowItem(object p)
+        {
+            var row = p as System.Windows.Controls.DataGridRow;
+            return row != null ? row.Item : p;
+        }
+
+        private static IEnumerable<object> GridItems(object p)
+        {
+            var row = p as System.Windows.Controls.DataGridRow;
+            var grid = row != null ? System.Windows.Controls.ItemsControl.ItemsControlFromItemContainer(row) : null;
+            return grid != null ? grid.Items.Cast<object>().ToList() : new List<object>();
+        }
+
+        private static string HostOf(object it)
+        {
+            var e = it as ScEntry; if (e != null) return e.Host;
+            var h = it as ScHostRow; if (h != null) return h.Host;
+            return null;
+        }
+
+        private static void Put(IEnumerable<string> hosts)
+        {
+            var list = hosts.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (list.Count > 0) Ui.CopyText(string.Join("\r\n", list));
+        }
+    }
 }
