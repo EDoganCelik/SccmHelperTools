@@ -361,6 +361,7 @@
                             <DataGridTemplateColumn Header="" Width="34" CellTemplate="{StaticResource CheckCell}"/>
                             <DataGridTextColumn Header="Cihaz" Binding="{Binding Host}" Width="180" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Durum / son çalışma" Binding="{Binding StatusText}" Width="320" MinWidth="160" IsReadOnly="True" ElementStyle="{StaticResource StatusText}"/>
+                            <DataGridTextColumn Header="Bilgi" Binding="{Binding Info}" Width="260" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Hata kodu" Binding="{Binding ErrorCode}" Width="110" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Son işlem (bu oturum)" Binding="{Binding LastAction}" Width="260" IsReadOnly="True"/>
                             <DataGridTemplateColumn Header="Bu cihazda" Width="125">
@@ -397,6 +398,7 @@
                             <DataGridTemplateColumn Header="" Width="34" CellTemplate="{StaticResource CheckCell}"/>
                             <DataGridTextColumn Header="Cihaz" Binding="{Binding Host}" Width="180" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Durum / son çalışma" Binding="{Binding StatusText}" Width="320" MinWidth="160" IsReadOnly="True" ElementStyle="{StaticResource StatusText}"/>
+                            <DataGridTextColumn Header="Bilgi" Binding="{Binding Info}" Width="260" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Hata kodu" Binding="{Binding ErrorCode}" Width="110" IsReadOnly="True"/>
                             <DataGridTextColumn Header="Son işlem (bu oturum)" Binding="{Binding LastAction}" Width="260" IsReadOnly="True"/>
                             <DataGridTemplateColumn Header="Bu cihazda" Width="125">

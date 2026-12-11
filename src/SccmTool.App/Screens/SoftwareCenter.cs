@@ -432,7 +432,8 @@ namespace SccmTool.App
             int fails = (s.Apps ?? new List<ScApp>()).Count(a => a.Kind == "fail") + (s.Updates ?? new List<ScUpdate>()).Count(u => u.Kind == "fail") +
                         (s.Programs ?? new List<ScProgram>()).Count(p => p.Kind == "fail") + (s.Baselines ?? new List<ScBaseline>()).Count(b => b.Kind == "fail");
             row.Summary = apps + " uygulama · " + upd + " eksik güncelleştirme · " + (s.Programs != null ? s.Programs.Count : 0) + " TS/paket · " +
-                          (s.Baselines != null ? s.Baselines.Count : 0) + " uyumluluk" + (fails > 0 ? " · " + fails + " hata" : "");
+                          (s.Baselines != null ? s.Baselines.Count : 0) + " uyumluluk" + (fails > 0 ? " · " + fails + " hata" : "") +
+                          (s.Programs is ScProgramList ? " · TS/paket kaynağı: " + ((ScProgramList)s.Programs).Diag : "");
             row.Status = errs.Count == 0 ? "Okundu " + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture) : "Kısmen okundu: " + string.Join(" | ", errs);
             row.Kind = errs.Count > 0 ? "warn" : fails > 0 ? "warn" : "ok";
             H.Store.RecordFacts(h, Module, new Dictionary<string, string> { { "Oturum_Acan", s.User }, { "CcmExec_Durumu", s.CcmExec } });
@@ -447,7 +448,8 @@ namespace SccmTool.App
             {
                 Host = h, Category = p.IsTaskSequence ? "Task Sequence" : "Paket", GroupKey = (p.IsTaskSequence ? "T|" : "P|") + p.PackageId + "|" + p.ProgramId,
                 GroupTitle = p.Name, GroupSub = Join(p.PackageId, p.ProgramId, p.PackageName != p.Name ? p.PackageName : ""), Item = p,
-                Info = p.LastRunTime.Length > 0 ? "Son çalışma " + p.LastRunTime : "", CanInstall = true
+                Info = p.PolicyOnly ? "Politika: " + p.PolicySource + (p.AdvertisementId.Length > 0 ? " · " + p.AdvertisementId : "") + " · Çalıştır denenebilir, istemci reddedebilir"
+                     : p.LastRunTime.Length > 0 ? "Son çalışma " + p.LastRunTime : "", CanInstall = true
             };
         }
 

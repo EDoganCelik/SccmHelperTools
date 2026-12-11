@@ -75,7 +75,22 @@ namespace SccmTool.Core
         public string LastRunStatus { get; set; }
         public string LastRunTime { get; set; }
         public string Version { get; set; }
-        public ScProgram() { PackageId = ""; ProgramId = ""; PackageName = ""; LastRunStatus = ""; LastRunTime = ""; Version = ""; }
+        /// <summary>
+        /// true: istemcinin Yazılım Merkezi listesinde (ClientSDK CCM_Program) YOK, yalnız istemci politikasında
+        /// (CCM_SoftwareDistribution / CCM_TaskSequence) var. Ör. gizli / zorunlu / kullanıcıya hedefli dağıtım.
+        /// </summary>
+        public bool PolicyOnly { get; set; }
+        public string AdvertisementId { get; set; }
+        /// <summary>Politika kaynağı: "Makine" ya da kullanıcı SID'i.</summary>
+        public string PolicySource { get; set; }
+        public ScProgram() { PackageId = ""; ProgramId = ""; PackageName = ""; LastRunStatus = ""; LastRunTime = ""; Version = ""; AdvertisementId = ""; PolicySource = ""; }
+    }
+
+    /// <summary>ListPrograms sonucu + kaynak özeti (ör. "Yazılım Merkezi 0 · makine politikası 4 · kullanıcı politikası 1").</summary>
+    public sealed class ScProgramList : List<ScProgram>
+    {
+        public string Diag { get; set; }
+        public ScProgramList() { Diag = ""; }
     }
 
     public sealed class ScBaseline : ScItem
@@ -211,10 +226,10 @@ namespace SccmTool.Core
 
         // ---------- Task Sequence / Paketler ----------
 
-        public static List<ScProgram> ListPrograms(string host)
+        public static ScProgramList ListPrograms(string host)
         {
             var sc = WmiConnector.Connect(host, Sdk);
-            var list = new List<ScProgram>();
+            var list = new ScProgramList();
             foreach (var o in WmiConnector.Query(sc, "SELECT * FROM CCM_Program", TimeSpan.FromSeconds(90)))
             {
                 long err = WmiExt.ToLong(o.Prop("ErrorCode")) ?? 0;
@@ -233,7 +248,78 @@ namespace SccmTool.Core
                        : IsRunningStatus(p.LastRunStatus) ? "warn" : "";
                 list.Add(p);
             }
-            return list.OrderByDescending(x => x.IsTaskSequence).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            int sdkCount = list.Count;
+            string polDiag = AddPolicyPrograms(host, list);
+            var sorted = new ScProgramList { Diag = "Yazılım Merkezi listesi " + sdkCount + (polDiag.Length > 0 ? " · " + polDiag : "") };
+            sorted.AddRange(list.OrderByDescending(x => x.IsTaskSequence).ThenBy(x => x.PolicyOnly).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase));
+            return sorted;
+        }
+
+        private const string PolicyRoot = "root\\ccm\\Policy";
+
+        /// <summary>
+        /// SALT OKUR. ClientSDK CCM_Program yalnız Yazılım Merkezi'nde gösterilen paket / TS dağıtımlarını döndürür.
+        /// Gizli, zorunlu ya da kullanıcıya hedefli dağıtımlar orada görünmeyebilir; bunlar istemcinin politika
+        /// deposundan (root\ccm\Policy\Machine\ActualConfig ve root\ccm\Policy\&lt;SID&gt;\ActualConfig,
+        /// CCM_SoftwareDistribution ve alt sınıfı CCM_TaskSequence) okunup "PolicyOnly" olarak eklenir.
+        /// Hata olursa liste bozulmaz; özet metnine yazılır.
+        /// </summary>
+        private static string AddPolicyPrograms(string host, List<ScProgram> list)
+        {
+            var seen = new HashSet<string>(list.Select(x => x.PackageId + "|" + x.ProgramId), StringComparer.OrdinalIgnoreCase);
+            var notes = new List<string>();
+
+            // kaynaklar: Machine + kullanıcı SID'leri
+            var sources = new List<string> { "Machine" };
+            try
+            {
+                var root = WmiConnector.Connect(host, PolicyRoot);
+                foreach (var n in WmiConnector.Query(root, "SELECT Name FROM __NAMESPACE", TimeSpan.FromSeconds(30)))
+                {
+                    string name = n.Str("Name");
+                    if (name.StartsWith("S_1_5_21", StringComparison.OrdinalIgnoreCase) || name.StartsWith("S-1-5-21", StringComparison.OrdinalIgnoreCase)) sources.Add(name);
+                }
+            }
+            catch { /* ad alanı listelenemezse yalnız Machine denenir */ }
+
+            foreach (var src in sources)
+            {
+                bool machine = src == "Machine";
+                int added = 0;
+                try
+                {
+                    var ps = WmiConnector.Connect(host, PolicyRoot + "\\" + src + "\\ActualConfig");
+                    foreach (var o in WmiConnector.Query(ps, "SELECT * FROM CCM_SoftwareDistribution", TimeSpan.FromSeconds(90)))
+                    {
+                        string pkg = o.Str("PKG_PackageID"), prg = o.Str("PRG_ProgramID");
+                        if (pkg.Length == 0) continue;
+                        if (!seen.Add(pkg + "|" + prg)) continue;
+                        bool ts = string.Equals(o.ClassPath.ClassName, "CCM_TaskSequence", StringComparison.OrdinalIgnoreCase) || prg == "*";
+                        bool mandatory = WmiExt.ToBool(o.Prop("ADV_MandatoryAssignments"));
+                        object pubRaw = o.Prop("ADV_ADF_Published");
+                        var hints = new List<string>();
+                        if (!machine) hints.Add("kullanıcıya hedefli");
+                        if (mandatory) hints.Add("zorunlu (Required)");
+                        if (pubRaw != null && !WmiExt.ToBool(pubRaw)) hints.Add("ADV_ADF_Published=False");
+                        var p = new ScProgram
+                        {
+                            PackageId = pkg, ProgramId = prg, IsTaskSequence = ts,
+                            PackageName = o.Str("PKG_Name"),
+                            Name = FirstNonEmpty(o.Str("PKG_Name"), pkg) + (ts || prg.Length == 0 ? "" : " / " + FirstNonEmpty(o.Str("PRG_ProgramName"), prg)),
+                            AdvertisementId = o.Str("ADV_AdvertisementID"), PolicySource = machine ? "Makine" : src,
+                            PolicyOnly = true, Kind = "warn",
+                            StatusText = "Yazılım Merkezi listesinde yok, yalnız istemci politikasında" + (hints.Count > 0 ? " (" + string.Join(", ", hints) + ")" : "")
+                        };
+                        list.Add(p); added++;
+                    }
+                    notes.Add((machine ? "makine politikası +" : "kullanıcı politikası (" + src + ") +") + added);
+                }
+                catch (Exception ex)
+                {
+                    if (machine) notes.Add("makine politikası okunamadı: " + WmiErrorClassifier.Classify(ex).Text);
+                }
+            }
+            return string.Join(" · ", notes);
         }
 
         public static ScActionResult RunProgram(string host, ScProgram p)
