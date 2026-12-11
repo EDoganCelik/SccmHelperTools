@@ -44,7 +44,7 @@ namespace SccmTool.App
         {
             "DNS_Durumu", "Online_mi", "AD_Durumu", "AD_LastLogon", "Calisan_Servisler", "Calismayan_Servisler", "CcmExec_Durumu",
             "SCCM_Kayit", "Boundary_Groups", "OS_Build", "OS_Build_Anlik", "Uye_Koleksiyonlar", "TS_Durum", "TS_Adim", "TS_HataKodu", "ResourceId", "IP", "Son_Acilis", "Son_Kapanma", "Calisma_Suresi",
-            "Guncelleme_Ozeti", "Yeniden_Baslatma", "Oturum_Acan"
+            "Guncelleme_Ozeti", "Yeniden_Baslatma", "Oturum_Acan", "Mavi_Ekran", "Minidump_Sayisi", "Son_Mavi_Ekran"
         };
 
         private readonly Dictionary<string, DeviceFacts> _map = NameMap.Create<DeviceFacts>();

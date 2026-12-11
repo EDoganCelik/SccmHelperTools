@@ -57,6 +57,7 @@ namespace SccmTool.App
         public ICommand FixCommand { get; private set; }
         public ICommand ExportDetailCommand { get; private set; }
         public ICommand CopyDetailCommand { get; private set; }
+        public ICommand OpenSoftwareCenterCommand { get; private set; }
 
         public UpdatesViewModel()
         {
@@ -76,7 +77,8 @@ namespace SccmTool.App
             {
                 new MenuEntry { Header = "Güncelleme durumunu yeniden sorgula (seçili)", Execute = Recheck },
                 new MenuEntry { Header = "Güncelleme listesini göster", Execute = () => { var h = Results.SelectedHosts; if (h.Count > 0) ShowDetail(h[0]); } },
-                new MenuEntry { Header = "Servisleri başlat (seçili)", Execute = Fix }
+                new MenuEntry { Header = "Servisleri başlat (seçili)", Execute = Fix },
+                new MenuEntry { Header = "Uzak Yazılım Merkezi'nde aç (seçili cihazlar)", Execute = () => { var h = Results.SelectedHosts; if (h.Count > 0) H.Main.OpenSoftwareCenter(h, false); } }
             };
             CheckCommand = new RelayCommand(() => { var t = GetTargets(); if (t != null && EnsureIdle()) Run(t.Hosts); }, () => !IsBusy);
             RecheckCommand = new RelayCommand(Recheck, () => !IsBusy);
@@ -86,6 +88,7 @@ namespace SccmTool.App
             ScanEvalCommand = new RelayCommand(() => RunAction("Update Scan + Update Deployment Evaluation"));
             FixCommand = new RelayCommand(Fix, () => !IsBusy);
             ExportDetailCommand = new RelayCommand(ExportDetail, () => DetailItems.Count > 0);
+            OpenSoftwareCenterCommand = new RelayCommand(() => H.Main.OpenSoftwareCenter(new[] { _detailHost }, true), () => _detailHost.Length > 0);
             CopyDetailCommand = new RelayCommand(() => { UpdateStatus s; if (_details.TryGetValue(_detailHost, out s)) Ui.CopyText(_detailHost + "\r\n" + s.DetailText()); }, () => DetailItems.Count > 0);
         }
 

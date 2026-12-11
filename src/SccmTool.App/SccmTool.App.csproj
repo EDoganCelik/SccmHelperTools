@@ -17,6 +17,7 @@
     <ProjectTypeGuids>{60dc8134-eba5-43b8-bcc9-bb4bc16c2548};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>SccmTool.App.App</StartupObject>
+    <ApplicationIcon>Assets\SccmTool.ico</ApplicationIcon>
     <PublishUrl>publish\</PublishUrl>
     <Install>true</Install>
     <InstallFrom>Disk</InstallFrom>
@@ -177,6 +178,13 @@
     <Compile Include="Views\UpdatesView.xaml.cs">
       <DependentUpon>UpdatesView.xaml</DependentUpon>
     </Compile>
+    <Page Include="Views\SoftwareCenterView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Compile Include="Views\SoftwareCenterView.xaml.cs">
+      <DependentUpon>SoftwareCenterView.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Controls\ResultModel.cs" />
     <Compile Include="Mvvm\Mvvm.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
@@ -189,6 +197,10 @@
     <Compile Include="Screens\Scripts.cs" />
     <Compile Include="Screens\TaskSequence.cs" />
     <Compile Include="Screens\Updates.cs" />
+    <Compile Include="Screens\SoftwareCenter.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\SccmTool.ico" />
     <Compile Include="Shell\AppHost.cs" />
     <Compile Include="Shell\DeviceStore.cs" />
     <Compile Include="Shell\MainViewModel.cs" />

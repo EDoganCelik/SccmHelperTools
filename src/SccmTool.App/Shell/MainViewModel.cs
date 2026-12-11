@@ -37,6 +37,7 @@ namespace SccmTool.App
         public CollectionsViewModel Collections { get; private set; }
         public ClientActionsViewModel ClientActions { get; private set; }
         public UpdatesViewModel Updates { get; private set; }
+        public SoftwareCenterViewModel SoftwareCenter { get; private set; }
         public AdDataViewModel AdData { get; private set; }
         public AuditLogViewModel AuditLog { get; private set; }
         public SettingsViewModel Settings { get; private set; }
@@ -72,10 +73,11 @@ namespace SccmTool.App
             Collections = new CollectionsViewModel();
             ClientActions = new ClientActionsViewModel();
             Updates = new UpdatesViewModel();
+            SoftwareCenter = new SoftwareCenterViewModel();
             AdData = new AdDataViewModel();
             AuditLog = new AuditLogViewModel();
             Settings = new SettingsViewModel();
-            Screens = new List<ScreenViewModel> { Home, DeviceCheck, Scripts, Parser, TaskSequence, Collections, ClientActions, Updates, AdData, AuditLog, Settings };
+            Screens = new List<ScreenViewModel> { Home, DeviceCheck, Scripts, Parser, TaskSequence, Collections, ClientActions, Updates, SoftwareCenter, AdData, AuditLog, Settings };
             NavItems = Screens.Select((s, i) => new NavItem { Screen = s, Shortcut = i < 9 ? "Ctrl+" + (i + 1) : "" }).ToList();
             Card = new DeviceCardViewModel();
             PaletteItems = new ObservableCollection<PaletteCommand>();
@@ -183,6 +185,13 @@ namespace SccmTool.App
         }
 
         // ---------- Cihaz Karti ----------
+
+        /// <summary>Uzak Yazılım Merkezi'ni bu cihazla açar (Cihaz Kartı, sağ tık menüleri).</summary>
+        public void OpenSoftwareCenter(IList<string> hosts, bool append)
+        {
+            Navigate(SoftwareCenter);
+            SoftwareCenter.Open(hosts, append);
+        }
 
         public void OpenCard(string host, string tab = null)
         {
@@ -310,6 +319,7 @@ namespace SccmTool.App
         public ICommand StepsCommand { get; private set; }
         public ICommand ClientDetailCommand { get; private set; }
         public ICommand UpdatesCommand { get; private set; }
+        public ICommand SoftwareCenterCommand { get; private set; }
         public ICommand AddTargetCommand { get; private set; }
         public ICommand CopyCommand { get; private set; }
 
@@ -323,6 +333,7 @@ namespace SccmTool.App
             StepsCommand = new RelayCommand(() => H.Main.TaskSequence.StepsFor(_host), () => _host.Length > 0 && H.Main.TaskSequence.ActiveTs != null && H.Connected);
             ClientDetailCommand = new RelayCommand(() => H.Main.TaskSequence.ClientDetailFor(_host), () => _host.Length > 0 && H.Main.TaskSequence.ActiveTs != null);
             UpdatesCommand = new RelayCommand(() => { var m = H.Main; m.Navigate(m.Updates); m.Updates.RunFor(new[] { _host }); }, () => _host.Length > 0 && !H.Main.Updates.IsBusy);
+            SoftwareCenterCommand = new RelayCommand(() => H.Main.OpenSoftwareCenter(new[] { _host }, true), () => _host.Length > 0 && !H.Main.SoftwareCenter.IsBusy);
             AddTargetCommand = new RelayCommand(() => H.Targets.AddHosts(new[] { _host }), () => _host.Length > 0);
             CopyCommand = new RelayCommand(() => Ui.CopyText(FullText()), () => _host.Length > 0);
             H.Store.Changed += (s, host) => { if (string.Equals(host, _host, StringComparison.OrdinalIgnoreCase) && H.Main != null && H.Main.CardOpen) Refresh(null); };
@@ -359,7 +370,8 @@ namespace SccmTool.App
             AdLine = "AD: " + Or(F(f, "AD_Durumu")) + " · LastLogon " + Or(F(f, "AD_LastLogon")) + "  (Last Logon ~14 gün gecikmeli olabilir)";
             SccmLine = "SCCM: " + Or(F(f, "SCCM_Kayit")) + (F(f, "ResourceId").Length > 0 ? " · RID " + F(f, "ResourceId") : "") + " · BG: " + Or(F(f, "Boundary_Groups")) + " · CcmExec: " + Or(F(f, "CcmExec_Durumu"));
             OsLine = "OS: " + Or(F(f, "OS_Build")) + " (SCCM) / " + Or(F(f, "OS_Build_Anlik")) + " (anlık)" +
-                     "\nSon açılış: " + Or(F(f, "Son_Acilis")) + (F(f, "Calisma_Suresi").Length > 0 ? " (" + F(f, "Calisma_Suresi") + ")" : "") + " · Son kapanma: " + Or(F(f, "Son_Kapanma"));
+                     "\nSon açılış: " + Or(F(f, "Son_Acilis")) + (F(f, "Calisma_Suresi").Length > 0 ? " (" + F(f, "Calisma_Suresi") + ")" : "") + " · Son kapanma: " + Or(F(f, "Son_Kapanma")) +
+                     "\nMavi ekran: " + Or(F(f, "Mavi_Ekran")) + (F(f, "Minidump_Sayisi").Length > 0 ? " (" + F(f, "Minidump_Sayisi") + " minidump" + (F(f, "Son_Mavi_Ekran").Length > 0 ? ", en yeni " + F(f, "Son_Mavi_Ekran") : "") + ")" : "");
             CollLine = "Koleksiyonlar: " + Or(F(f, "Uye_Koleksiyonlar")) + " · Servis: çalışmayan " + Or(F(f, "Calismayan_Servisler"));
             TsLine = "TS: " + Or(F(f, "TS_Durum")) + (F(f, "TS_Adim").Length > 0 ? " · Adım: " + F(f, "TS_Adim") : "") + (F(f, "TS_HataKodu").Length > 0 ? " · " + F(f, "TS_HataKodu") : "");
             UpdLine = "Güncelleme: " + Or(F(f, "Guncelleme_Ozeti")) + " · Yeniden başlatma: " + Or(F(f, "Yeniden_Baslatma")) + " · Oturum: " + Or(F(f, "Oturum_Acan"));

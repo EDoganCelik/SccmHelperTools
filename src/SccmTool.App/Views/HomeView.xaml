@@ -4,7 +4,13 @@
              xmlns:local="clr-namespace:SccmTool.App">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
-            <TextBlock Text="Ana Menü" Style="{DynamicResource H1}"/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <Image Source="{StaticResource AppLogo}" Width="44" Height="44" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="SCCM İstemci Aracı" Style="{DynamicResource H1}" Margin="0"/>
+                    <TextBlock Text="Ana Menü" Style="{DynamicResource Muted}"/>
+                </StackPanel>
+            </StackPanel>
             <TextBlock Style="{DynamicResource Muted}" Margin="0,0,0,14"
                        Text="WinRM / uzak PowerShell kullanılmaz: yalnız RPC/DCOM/WMI, SCM, NetBIOS, ICMP ve ADWS (TCP 9389). LDAP / LDAPS kullanılmaz. Kimlik bilgisi sorulmaz; uygulamayı çalıştıran kullanıcının yetkisi kullanılır. İnternete çıkış yoktur."/>
             <WrapPanel>

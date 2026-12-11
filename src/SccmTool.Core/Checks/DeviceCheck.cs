@@ -18,6 +18,8 @@ namespace SccmTool.Core
         public SmsSite Site;
         /// <summary>Son açılış / son kapanma okunsun mu (Standart ve Tam profil, kimliği doğrulanmış cihaz).</summary>
         public bool ReadPower = true;
+        /// <summary>Oturum açan kullanıcı + mavi ekran (Standart ve Tam profil, kimliği doğrulanmış cihaz).</summary>
+        public bool ReadHostInfo = true;
     }
 
     public sealed class DeviceCheckResult
@@ -27,6 +29,8 @@ namespace SccmTool.Core
         public ServiceCheck Services;
         public OsBuildInfo OsLive;
         public PowerInfo Power;
+        public BsodInfo Bsod;
+        public string LoggedOnUser;
         public TsClientState Ts;
         public string ErrorMessage = "";
         public OpState State = OpState.Fail;
@@ -65,6 +69,13 @@ namespace SccmTool.Core
                 if (ctx.Profile == CheckProfile.Full && reach.Identity == IdentityState.Verified) r.OsLive = OsBuildReader.Read(host);
                 ct.ThrowIfCancellationRequested();
                 if (ctx.ReadPower && reach.Identity == IdentityState.Verified) r.Power = PowerStateReader.Read(host);
+                if (ctx.ReadHostInfo && reach.Identity == IdentityState.Verified)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    r.LoggedOnUser = LoggedOnUserReader.Read(host);
+                    ct.ThrowIfCancellationRequested();
+                    r.Bsod = BsodReader.Read(host);
+                }
             }
 
             if (ctx.Profile == CheckProfile.Full && !string.IsNullOrEmpty(ctx.TsPackageId))

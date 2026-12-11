@@ -26,6 +26,8 @@ namespace SccmTool.App
             if (profile == CheckProfile.Full) cols.Add("OS_Build_Anlik");
             bool power = profile != CheckProfile.Quick && !H.S.SkipPowerInfo;
             if (power) cols.AddRange(Cols.Power);
+            bool hostInfo = profile != CheckProfile.Quick && view.HasColumn("Mavi_Ekran");
+            if (hostInfo) cols.AddRange(Cols.HostInfo);
             if (profile == CheckProfile.Full && ts != null) cols.AddRange(Cols.Ts);
             bool sccm = withSccm && H.Connected;
             if (sccm) cols.AddRange(Cols.Sccm);
@@ -41,7 +43,8 @@ namespace SccmTool.App
                 TsPackageId = ts != null ? ts.PackageId : "",
                 TsDeploymentId = ts != null ? (ts.DeploymentId ?? "") : "",
                 Site = H.Site,
-                ReadPower = power
+                ReadPower = power,
+                ReadHostInfo = hostInfo
             };
             string tsName = ts != null ? ts.Name : "";
             Action<JobOutcome<DeviceCheckResult>> apply = o => ApplyCheck(view, o, profile, tsName, memo, power);
@@ -140,6 +143,21 @@ namespace SccmTool.App
                     v["Son_Acilis"] = nc; v["Son_Kapanma"] = nc; v["Calisma_Suresi"] = "";
                 }
             }
+            if (profile != CheckProfile.Quick && view.HasColumn("Mavi_Ekran"))
+            {
+                if (r.Bsod != null)
+                {
+                    v["Oturum_Acan"] = r.LoggedOnUser ?? "";
+                    v["Mavi_Ekran"] = r.Bsod.Status;
+                    v["Minidump_Sayisi"] = r.Bsod.Ok ? r.Bsod.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+                    v["Son_Mavi_Ekran"] = r.Bsod.LastDump;
+                }
+                else
+                {
+                    string nc = !r.Reach.Online ? Texts.Unreachable : r.Reach.Identity == IdentityState.Exempt ? "Kontrol edilmedi (sadece ping)" : "Kontrol edilmedi";
+                    v["Oturum_Acan"] = nc; v["Mavi_Ekran"] = nc; v["Minidump_Sayisi"] = ""; v["Son_Mavi_Ekran"] = "";
+                }
+            }
             string err = string.Join(" | ", new[] { ad.Detail, r.ErrorMessage }.Where(x => !string.IsNullOrEmpty(x)));
             string note = ShortText.Reason(err, r.Reach.DnsText, r.Reach.OnlineText);
             string d = "Kontrol: DNS=" + r.Reach.DnsText + "; Online=" + r.Reach.OnlineText + "; Kimlik=" + r.Reach.IdentityText + "; AD=" + ad.Status + "; LastLogon=" + ad.LastLogon +
@@ -148,6 +166,8 @@ namespace SccmTool.App
             if (ad.Domains.Count > 1 && H.S.ShowAdDuplicates) d += "\r\nAD'de " + ad.Domains.Count + " kayit: " + string.Join(", ", ad.Domains);
             if (r.OsLive != null) d += "\r\n" + r.OsLive.Detail;
             if (r.Power != null) d += "\r\n" + r.Power.Detail;
+            if (r.LoggedOnUser != null) d += "\r\nOturum acan: " + r.LoggedOnUser;
+            if (r.Bsod != null) d += "\r\n" + r.Bsod.Detail;
             if (r.Ts != null)
             {
                 var tv = TsStateMapper.Map(r.Ts, H.StateRules);
@@ -179,10 +199,18 @@ namespace SccmTool.App
 
         public DeviceCheckViewModel()
         {
-            Profiles = new List<string> { "Hızlı (AD yapısı): DNS + Online + AD", "Standart: + servisler + CcmExec", "Tam: + SCCM kaydı + Boundary + OS Build + koleksiyonlar (+ aktif TS)" };
-            _profile = H.S.DefaultProfile == "Quick" ? 0 : H.S.DefaultProfile == "Full" ? 2 : 1;
+            Profiles = new List<string>
+            {
+                "Hızlı (AD yapısı): DNS + Online + AD",
+                "Standart: + servisler + CcmExec",
+                "Tam (TS hariç): + SCCM kaydı + Boundary + OS Build + koleksiyonlar",
+                "Tam + aktif Task Sequence durumu"
+            };
+            // Kayıtlı "Full" = eski Tam (aktif TS dahil) — davranış korunur
+            _profile = H.S.DefaultProfile == "Quick" ? 0 : H.S.DefaultProfile == "FullNoTs" ? 2 : H.S.DefaultProfile == "Full" ? 3 : 1;
             InitResults(new ResultView("DeviceCheck", Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "AD_Durumu", "AD_LastLogon", "Calisan_Servisler", "Calismayan_Servisler",
-                "CcmExec_Durumu", "SCCM_Kayit", "Boundary_Groups", "OS_Build", "OS_Build_Anlik", "Son_Acilis", "Son_Kapanma", "Calisma_Suresi", "Uye_Koleksiyonlar", "TS_Durum", "TS_Adim", "TS_HataKodu", "TS_SonGuncelleme",
+                "CcmExec_Durumu", "SCCM_Kayit", "Boundary_Groups", "OS_Build", "OS_Build_Anlik", "Son_Acilis", "Son_Kapanma", "Calisma_Suresi", "Oturum_Acan", "Mavi_Ekran", "Minidump_Sayisi", "Son_Mavi_Ekran",
+                "Uye_Koleksiyonlar", "TS_Durum", "TS_Adim", "TS_HataKodu", "TS_SonGuncelleme",
                 "Son_Islem", "Islem_Sonucu", "Hata_Not")));
             Results.AutoRefreshAction = () =>
             {
@@ -194,7 +222,8 @@ namespace SccmTool.App
             Results.ContextMenuBuilder = () => new List<MenuEntry>
             {
                 new MenuEntry { Header = "Seçilileri yeniden kontrol et (F5)", Execute = Recheck },
-                new MenuEntry { Header = "Servisleri başlat (seçili)", Execute = Fix }
+                new MenuEntry { Header = "Servisleri başlat (seçili)", Execute = Fix },
+                new MenuEntry { Header = "Uzak Yazılım Merkezi'nde aç (seçili cihazlar)", Execute = () => { var s = Results.SelectedHosts; if (s.Count > 0) H.Main.OpenSoftwareCenter(s, false); } }
             };
             CheckCommand = new RelayCommand(() => Check(), () => !IsBusy);
             RecheckCommand = new RelayCommand(Recheck, () => !IsBusy);
@@ -211,12 +240,15 @@ namespace SccmTool.App
             set
             {
                 if (!SetProperty(ref _profile, value)) return;
-                H.S.DefaultProfile = value == 0 ? "Quick" : value == 2 ? "Full" : "Standard";
+                H.S.DefaultProfile = value == 0 ? "Quick" : value == 2 ? "FullNoTs" : value == 3 ? "Full" : "Standard";
                 H.SaveSettings();
             }
         }
 
-        public CheckProfile Profile { get { return _profile == 0 ? CheckProfile.Quick : _profile == 2 ? CheckProfile.Full : CheckProfile.Standard; } }
+        public CheckProfile Profile { get { return _profile == 0 ? CheckProfile.Quick : _profile >= 2 ? CheckProfile.Full : CheckProfile.Standard; } }
+
+        /// <summary>Yalnız "Tam + aktif Task Sequence" profilinde TS durumu okunur.</summary>
+        public bool WithTs { get { return _profile == 3; } }
 
         public string ServicesText
         {
@@ -354,7 +386,8 @@ namespace SccmTool.App
         private void Run(List<string> hosts, bool fresh)
         {
             var p = Profile;
-            var ts = p == CheckProfile.Full ? ActiveTs() : null;
+            var ts = p == CheckProfile.Full && WithTs ? ActiveTs() : null;
+            if (WithTs && ts == null) H.Status("Aktif TS seçili değil; Tam kontrol TS durumu olmadan yapıldı (Task Sequence ekranından aktif TS seçin).");
             string title = p == CheckProfile.Quick ? "AD yapısı kontrolü" : "Kontrol";
             Track(CheckApply.RunCheck(Results, Module, title, hosts, p, ts, p == CheckProfile.Full, _svc));
             RememberOp(title, hosts, hs => Run(hs, false), false);

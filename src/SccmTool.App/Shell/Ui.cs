@@ -143,6 +143,7 @@ namespace SccmTool.App
             w.SetResourceReference(Window.BackgroundProperty, "WindowBg");
             w.SetResourceReference(Window.ForegroundProperty, "TextFg");
             w.FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
+            if (Application.Current != null && Application.Current.MainWindow != null) w.Icon = Application.Current.MainWindow.Icon;
             return w;
         }
     }

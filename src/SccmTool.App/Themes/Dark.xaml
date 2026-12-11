@@ -14,16 +14,16 @@
     <SolidColorBrush x:Key="PressedBg" Color="#323845"/>
     <SolidColorBrush x:Key="NavBg" Color="#1B1E24"/>
     <SolidColorBrush x:Key="NavSelBg" Color="#26324A"/>
-    <SolidColorBrush x:Key="OkBg" Color="#245A33"/>
-    <SolidColorBrush x:Key="WarnBg" Color="#66531A"/>
-    <SolidColorBrush x:Key="FailBg" Color="#6E2A2E"/>
-    <SolidColorBrush x:Key="PendingBg" Color="#3A404C"/>
-    <SolidColorBrush x:Key="OkFg" Color="#8FE0A8"/>
-    <SolidColorBrush x:Key="WarnFg" Color="#F3D27A"/>
-    <SolidColorBrush x:Key="FailFg" Color="#FF9C9C"/>
+    <SolidColorBrush x:Key="OkBg" Color="#1A6833"/>
+    <SolidColorBrush x:Key="WarnBg" Color="#745C0C"/>
+    <SolidColorBrush x:Key="FailBg" Color="#8C2B33"/>
+    <SolidColorBrush x:Key="PendingBg" Color="#454C5A"/>
+    <SolidColorBrush x:Key="OkFg" Color="#7FE6A0"/>
+    <SolidColorBrush x:Key="WarnFg" Color="#FFD166"/>
+    <SolidColorBrush x:Key="FailFg" Color="#FF8F8F"/>
     <SolidColorBrush x:Key="DryRunBrush" Color="#F59E0B"/>
     <SolidColorBrush x:Key="HeaderBg" Color="#252A33"/>
-    <SolidColorBrush x:Key="SelectionBg" Color="#3D63B0"/>
+    <SolidColorBrush x:Key="SelectionBg" Color="#2C58B0"/>
     <SolidColorBrush x:Key="SelectionFg" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="InputBg" Color="#262A32"/>
     <SolidColorBrush x:Key="ScrimBg" Color="#88000000"/>

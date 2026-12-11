@@ -502,7 +502,7 @@ namespace SccmTool.App
                 (sk.Length > 0 && sk != "Client yuklu (Active)" && !sk.StartsWith("Sorgulanmadi", StringComparison.OrdinalIgnoreCase)) ||
                 (ad.Length > 0 && ad != "Enabled" && ad != "Sorgulanamadi" && ad != "Yukleniyor") ||
                 (nr.Length > 0 && !KontrolEdil(nr)) ||
-                note.Length > 0 || on == "Evet (dogrulanamadi)")
+                note.Length > 0 || on == "Evet (dogrulanamadi)" || r["Mavi_Ekran"] == "VAR")
                 return OpState.Warn;
             return any ? OpState.Ok : OpState.None;
         }

@@ -40,6 +40,9 @@ namespace SccmTool.App
             { "Toplam_Update", P("Toplam", 65) },
             { "Yeniden_Baslatma", P("Yeniden Baslatma", 125) },
             { "Oturum_Acan", P("Oturum Acan", 140) },
+            { "Mavi_Ekran", P("Mavi Ekran", 85) },
+            { "Minidump_Sayisi", P("Minidump", 80) },
+            { "Son_Mavi_Ekran", P("Son Minidump", 125) },
             { "Son_Kontrol", P("Son Kontrol", 115) },
         };
 
@@ -61,5 +64,7 @@ namespace SccmTool.App
         public static readonly string[] Ts = { "TS_Durum", "TS_Adim", "TS_HataKodu", "TS_SonGuncelleme" };
         public static readonly string[] Action = { "Son_Islem", "Islem_Sonucu" };
         public static readonly string[] Power = { "Son_Acilis", "Son_Kapanma", "Calisma_Suresi" };
+        /// <summary>Oturum açan kullanıcı + mavi ekran (Standart / Tam profil).</summary>
+        public static readonly string[] HostInfo = { "Oturum_Acan", "Mavi_Ekran", "Minidump_Sayisi", "Son_Mavi_Ekran" };
     }
 }

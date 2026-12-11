@@ -49,6 +49,8 @@
     <Compile Include="Checks\DeviceCheck.cs" />
     <Compile Include="Client\Client.cs" />
     <Compile Include="Client\PowerState.cs" />
+    <Compile Include="Client\HostInfo.cs" />
+    <Compile Include="Client\SoftwareCenter.cs" />
     <Compile Include="Client\UpdateStatus.cs" />
     <Compile Include="Common\Common.cs" />
     <Compile Include="Directory\AdCache.cs" />

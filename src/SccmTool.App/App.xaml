@@ -14,6 +14,33 @@
             <local:InverseBoolToVisConverter x:Key="InvBoolToVis"/>
             <FontFamily x:Key="IconFont">Segoe MDL2 Assets</FontFamily>
 
+            <!-- Uygulama logosu (vektör; Assets\SccmTool.ico ile aynı çizim, 256 birimlik kare) -->
+            <DrawingImage x:Key="AppLogo">
+                <DrawingImage.Drawing>
+                    <DrawingGroup>
+                        <GeometryDrawing Geometry="M56,0 H200 A56,56 0 0 1 256,56 V200 A56,56 0 0 1 200,256 H56 A56,56 0 0 1 0,200 V56 A56,56 0 0 1 56,0 Z">
+                            <GeometryDrawing.Brush>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#1D4ED8" Offset="0"/>
+                                    <GradientStop Color="#0E7490" Offset="1"/>
+                                </LinearGradientBrush>
+                            </GeometryDrawing.Brush>
+                        </GeometryDrawing>
+                        <GeometryDrawing>
+                            <GeometryDrawing.Pen><Pen Brush="White" Thickness="16"/></GeometryDrawing.Pen>
+                            <GeometryDrawing.Geometry><RectangleGeometry Rect="60,70,136,86" RadiusX="10" RadiusY="10"/></GeometryDrawing.Geometry>
+                        </GeometryDrawing>
+                        <GeometryDrawing Brush="White" Geometry="M116,164 H140 V190 H116 Z"/>
+                        <GeometryDrawing Brush="White">
+                            <GeometryDrawing.Geometry><RectangleGeometry Rect="84,186,88,16" RadiusX="7" RadiusY="7"/></GeometryDrawing.Geometry>
+                        </GeometryDrawing>
+                        <GeometryDrawing Geometry="M86,114 L114,140 L170,86">
+                            <GeometryDrawing.Pen><Pen Brush="#34D399" Thickness="18" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/></GeometryDrawing.Pen>
+                        </GeometryDrawing>
+                    </DrawingGroup>
+                </DrawingImage.Drawing>
+            </DrawingImage>
+
             <!-- Ekran ViewModel -> View eslemesi -->
             <DataTemplate DataType="{x:Type local:HomeViewModel}"><local:HomeView/></DataTemplate>
             <DataTemplate DataType="{x:Type local:DeviceCheckViewModel}"><local:DeviceCheckView/></DataTemplate>
@@ -21,6 +48,7 @@
             <DataTemplate DataType="{x:Type local:ParserViewModel}"><local:ParserView/></DataTemplate>
             <DataTemplate DataType="{x:Type local:TaskSequenceViewModel}"><local:TaskSequenceView/></DataTemplate>
             <DataTemplate DataType="{x:Type local:UpdatesViewModel}"><local:UpdatesView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:SoftwareCenterViewModel}"><local:SoftwareCenterView/></DataTemplate>
             <DataTemplate DataType="{x:Type local:CollectionsViewModel}"><local:CollectionsView/></DataTemplate>
             <DataTemplate DataType="{x:Type local:ClientActionsViewModel}"><local:ClientActionsView/></DataTemplate>
             <DataTemplate DataType="{x:Type local:AdDataViewModel}"><local:AdDataView/></DataTemplate>

@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:SccmTool.App"
         Title="SCCM İstemci Aracı" Width="1560" Height="920" MinWidth="900" MinHeight="560"
+        Icon="pack://application:,,,/SccmTool;component/Assets/SccmTool.ico"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource WindowBg}" Foreground="{DynamicResource TextFg}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
@@ -36,7 +37,9 @@
                 <Button DockPanel.Dock="Left" Style="{DynamicResource IconButton}" Command="{Binding ToggleNavCommand}" ToolTip="Gezinme çubuğunu daralt / genişlet">
                     <TextBlock Style="{DynamicResource Icon}" Text="&#xE700;"/>
                 </Button>
-                <TextBlock DockPanel.Dock="Left" Text="SCCM İstemci Aracı" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,24,0"/>
+                <Image DockPanel.Dock="Left" Source="{StaticResource AppLogo}" Width="24" Height="24" Margin="10,0,0,0" VerticalAlignment="Center"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock DockPanel.Dock="Left" Text="SCCM İstemci Aracı" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,24,0"/>
 
                 <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Command="{Binding ToggleTargetsCommand}" ToolTip="Hedefler panelini göster / gizle">
                     <TextBlock Style="{DynamicResource Icon}" Text="&#xE8FD;"/>
@@ -165,6 +168,7 @@
                         <Button Content="Kontrol" Command="{Binding CheckCommand}" Margin="0,0,6,6"/>
                         <Button Content="TS adımları" Command="{Binding StepsCommand}" Margin="0,0,6,6"/>
                         <Button Content="Güncelleme durumu" Command="{Binding UpdatesCommand}" Margin="0,0,6,6" ToolTip="Güncelleme Durumu ekranında bu cihazı sorgular; liste ayrıca Ham sekmesine eklenir"/>
+                        <Button Content="Yazılım Merkezi" Command="{Binding SoftwareCenterCommand}" Margin="0,0,6,6" ToolTip="Uzak Yazılım Merkezi: uygulamalar, güncelleştirmeler, TS / paketler, uyumluluk"/>
                         <Button Content="TS istemci detayı" Command="{Binding ClientDetailCommand}" Margin="0,0,6,6"/>
                         <Button Content="Hedeflere ekle" Command="{Binding AddTargetCommand}" Margin="0,0,6,6"/>
                         <Button Content="Kopyala" Command="{Binding CopyCommand}" Margin="0,0,6,6"/>

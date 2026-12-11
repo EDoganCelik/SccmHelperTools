@@ -280,7 +280,7 @@ namespace SccmTool.App
         {
             var list = hosts.ToList();
             foreach (var h in list) Results.SetForHost(h, ParserSchema.CheckColumns.ToDictionary(c => c, c => Texts.Pending));
-            var ctx = new CheckContext { Reach = H.Reach, Services = H.S.Services.ToList(), Profile = CheckProfile.Standard, Site = H.Site, ReadPower = false };
+            var ctx = new CheckContext { Reach = H.Reach, Services = H.S.Services.ToList(), Profile = CheckProfile.Standard, Site = H.Site, ReadPower = false, ReadHostInfo = false };
             string title = "Parser kontrolü (DNS / AD / servis / SCCM ajan)";
             var job = H.Jobs.CreateJob(title, Module, list.Count);
             Track(job);

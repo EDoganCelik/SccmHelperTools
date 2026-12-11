@@ -39,6 +39,7 @@
             <DockPanel Grid.Row="2">
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Yazılım Merkezi'nde aç" Command="{Binding OpenSoftwareCenterCommand}" ToolTip="Bu cihazın güncelleştirmelerini tek tek / toplu yükle (Uzak Yazılım Merkezi)"/>
                         <Button Content="Panoya kopyala" Command="{Binding CopyDetailCommand}"/>
                         <Button Content="Listeyi CSV" Command="{Binding ExportDetailCommand}" Margin="0"/>
                     </StackPanel>
