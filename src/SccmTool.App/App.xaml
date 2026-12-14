@@ -49,6 +49,7 @@
             <DataTemplate DataType="{x:Type local:TaskSequenceViewModel}"><local:TaskSequenceView/></DataTemplate>
             <DataTemplate DataType="{x:Type local:UpdatesViewModel}"><local:UpdatesView/></DataTemplate>
             <DataTemplate DataType="{x:Type local:SoftwareCenterViewModel}"><local:SoftwareCenterView/></DataTemplate>
+            <DataTemplate DataType="{x:Type local:DeploymentsViewModel}"><local:DeploymentsView/></DataTemplate>
             <DataTemplate DataType="{x:Type local:CollectionsViewModel}"><local:CollectionsView/></DataTemplate>
             <DataTemplate DataType="{x:Type local:ClientActionsViewModel}"><local:ClientActionsView/></DataTemplate>
             <DataTemplate DataType="{x:Type local:AdDataViewModel}"><local:AdDataView/></DataTemplate>

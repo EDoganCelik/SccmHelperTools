@@ -18,6 +18,35 @@ namespace SccmTool.Core
         [DataMember(Order = 5)] public double TargetsWidth { get; set; }
         /// <summary>Cihaz Kartı genişliği (0 = varsayılan 470).</summary>
         [DataMember(Order = 6)] public double CardWidth { get; set; }
+        /// <summary>Sol menüde gizlenen ekranlar (ekran başlığı). Ana Menü ve Ayarlar gizlenemez.</summary>
+        [DataMember(Order = 7)] public List<string> HiddenScreens { get; set; }
+        /// <summary>Son pencere boyutu (0 = varsayılan) ve ekranı kaplıyor muydu.</summary>
+        [DataMember(Order = 8)] public double WindowWidth { get; set; }
+        [DataMember(Order = 9)] public double WindowHeight { get; set; }
+        [DataMember(Order = 10)] public bool WindowMaximized { get; set; }
+    }
+
+    /// <summary>Cihaz Kontrolü'nün dosya / registry kutuları (şablonla birlikte saklanır).</summary>
+    [DataContract]
+    public sealed class CheckExtras
+    {
+        [DataMember(Order = 1)] public string FilePath { get; set; }
+        [DataMember(Order = 2)] public string RegPath { get; set; }
+        [DataMember(Order = 3)] public string RegValue { get; set; }
+
+        public CheckExtras Normalized()
+        {
+            return new CheckExtras { FilePath = (FilePath ?? "").Trim(), RegPath = (RegPath ?? "").Trim(), RegValue = (RegValue ?? "").Trim() };
+        }
+
+        public bool IsEmpty { get { var n = Normalized(); return n.FilePath.Length == 0 && n.RegPath.Length == 0 && n.RegValue.Length == 0; } }
+
+        public bool SameAs(CheckExtras o)
+        {
+            var a = Normalized(); var b = (o ?? new CheckExtras()).Normalized();
+            return string.Equals(a.FilePath, b.FilePath, StringComparison.OrdinalIgnoreCase) && string.Equals(a.RegPath, b.RegPath, StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(a.RegValue, b.RegValue, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [DataContract]
@@ -69,6 +98,10 @@ namespace SccmTool.Core
         [DataMember(Order = 28)] public string ParserScriptName { get; set; }
         /// <summary>Hazır servis şablonları (Cihaz Kontrolü'nde seçilir): ad -> servis adları.</summary>
         [DataMember(Order = 29)] public Dictionary<string, List<string>> ServiceSets { get; set; }
+        /// <summary>Cihaz Kontrolü: dosya yolu / registry yolu / registry değer adı (boş: o kontrol yapılmaz).</summary>
+        [DataMember(Order = 30)] public CheckExtras CheckExtras { get; set; }
+        /// <summary>Şablon adı -> o şablonun dosya / registry kutuları (servisler ServiceSets'te).</summary>
+        [DataMember(Order = 31)] public Dictionary<string, CheckExtras> TemplateExtras { get; set; }
 
         /// <summary>Servis listesini ',' / ';' ile ayırır; boşlar ve tekrarlar (büyük/küçük harf duyarsız) atılır.</summary>
         public static List<string> ParseServiceList(string text)
@@ -106,10 +139,16 @@ namespace SccmTool.Core
                 };
             foreach (var k in ServiceSets.Keys.ToList())
                 if (string.IsNullOrWhiteSpace(k) || ServiceSets[k] == null || ServiceSets[k].Count == 0) ServiceSets.Remove(k);
+            if (CheckExtras == null) CheckExtras = new CheckExtras();
+            CheckExtras = CheckExtras.Normalized();
+            if (TemplateExtras == null) TemplateExtras = new Dictionary<string, CheckExtras>();
+            foreach (var k in TemplateExtras.Keys.ToList())
+                if (!ServiceSets.ContainsKey(k) || TemplateExtras[k] == null || TemplateExtras[k].IsEmpty) TemplateExtras.Remove(k);
             if (SavedTargetLists == null) SavedTargetLists = new Dictionary<string, List<string>>();
             if (Ui == null) Ui = new UiSettings();
             if (string.IsNullOrEmpty(Ui.Theme)) Ui.Theme = "Light";
             if (Ui.GridLayouts == null) Ui.GridLayouts = new Dictionary<string, string>();
+            if (Ui.HiddenScreens == null) Ui.HiddenScreens = new List<string>();
             if (Timeouts == null) Timeouts = new TimeoutSettings();
             if (Timeouts.PingCount < 1 || Timeouts.PingCount > 10) Timeouts.PingCount = 2;
             if (Timeouts.PingTimeoutMs < 100) Timeouts.PingTimeoutMs = 1000;

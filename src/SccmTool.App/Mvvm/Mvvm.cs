@@ -112,7 +112,14 @@ namespace SccmTool.App
             Action a;
             while (sw.ElapsedMilliseconds < 150 && _queue.TryDequeue(out a))
             {
-                try { a(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+                try { a(); }
+                catch (Exception ex)
+                {
+                    // Önceden yalnız Debug çıktısına gidiyordu (kullanıcı hiçbir şey görmüyordu)
+                    DiagLog.Write("Arayüz güncellemesi sırasında hata", ex);
+                    var host = AppHost.Current;
+                    if (host != null) host.Status("Beklenmeyen hata (ayrıntı: SccmTool_Hata günlüğü): " + ex.Message);
+                }
             }
             var h = Flushed;
             if (h != null) h(this, EventArgs.Empty);

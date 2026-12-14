@@ -14,11 +14,14 @@ namespace SccmTool.App
         public MainWindow()
         {
             InitializeComponent();
+            // Son kapanıştaki pencere boyutu / ekranı kaplama durumu (yoksa varsayılan)
+            var ui0 = AppHost.Current != null ? AppHost.Current.S.Ui : null;
+            if (ui0 != null && ui0.WindowWidth >= MinWidth && ui0.WindowHeight >= MinHeight) { Width = ui0.WindowWidth; Height = ui0.WindowHeight; }
             // Ekran (calisma alani) kucukse pencere ekrana sigdirilir; tasma olmasin.
             var wa = SystemParameters.WorkArea;
             if (Width > wa.Width - 16) Width = Math.Max(MinWidth, wa.Width - 16);
             if (Height > wa.Height - 16) Height = Math.Max(MinHeight, wa.Height - 16);
-            if (wa.Width < 1280 || wa.Height < 760) WindowState = WindowState.Maximized;
+            if (wa.Width < 1280 || wa.Height < 760 || (ui0 != null && ui0.WindowMaximized)) WindowState = WindowState.Maximized;
             Loaded += (s, e) => RestorePanelWidths();
             SizeChanged += (s, e) => ClampLater();
             // Kart / Hedefler açıldığında ortadaki ekran çok daralırsa panel küçültülür
@@ -123,6 +126,23 @@ namespace SccmTool.App
             if (Vm != null) Vm.PaletteExecuteCommand.Execute(null);
         }
 
+        /// <summary>Pencere boyutu ve ekranı kaplama durumu bir sonraki açılış için kaydedilir.</summary>
+        private void SaveWindowBounds(AppHost h)
+        {
+            try
+            {
+                var rb = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
+                h.S.Ui.WindowMaximized = WindowState == WindowState.Maximized;
+                if (!rb.IsEmpty && rb.Width >= MinWidth && rb.Height >= MinHeight)
+                {
+                    h.S.Ui.WindowWidth = Math.Round(rb.Width);
+                    h.S.Ui.WindowHeight = Math.Round(rb.Height);
+                }
+                h.SaveSettings();
+            }
+            catch (Exception ex) { SccmTool.Core.DiagLog.Write("Pencere boyutu kaydedilemedi", ex); }
+        }
+
         protected override void OnClosing(CancelEventArgs e)
         {
             var h = AppHost.Current;
@@ -138,6 +158,7 @@ namespace SccmTool.App
                     return;
                 }
                 foreach (var j in h.Jobs.Jobs.Where(x => x.IsRunning).ToList()) { try { j.Cancel(); } catch { } }
+                SaveWindowBounds(h);
             }
             base.OnClosing(e);
         }

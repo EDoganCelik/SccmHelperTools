@@ -42,6 +42,34 @@ namespace SccmTool.Core
         }
     }
 
+    /// <summary>
+    /// Tanılama günlüğü: beklenmeyen hatalar (arka plan işleri, arayüz geri çağrıları, yakalanmamış istisnalar)
+    /// %USERPROFILE%\Desktop\ServiceStatus\SccmTool_Hata_yyyyMM.log dosyasına yazılır. Yalnız yerel dosya; hiçbir yere gönderilmez.
+    /// Yazma hatası uygulamayı durdurmaz.
+    /// </summary>
+    public static class DiagLog
+    {
+        private static readonly object Gate = new object();
+
+        public static string FileFor(DateTime t) { return System.IO.Path.Combine(DataDir.Path, "SccmTool_Hata_" + t.ToString("yyyyMM", CultureInfo.InvariantCulture) + ".log"); }
+
+        public static void Write(string context, Exception ex)
+        {
+            Write(context, ex == null ? "(istisna yok)" : ex.ToString());
+        }
+
+        public static void Write(string context, string text)
+        {
+            try
+            {
+                string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "] [" + Environment.UserName + "] " +
+                              (context ?? "") + "\r\n" + (text ?? "") + "\r\n\r\n";
+                lock (Gate) File.AppendAllText(FileFor(DateTime.Now), line, new UTF8Encoding(true));
+            }
+            catch { }
+        }
+    }
+
     /// <summary>Protect-CellText: formül enjeksiyonu önlemi ('=', '+', '@', TAB, CR, sayı olmayan '-').</summary>
     public static class CellSanitizer
     {

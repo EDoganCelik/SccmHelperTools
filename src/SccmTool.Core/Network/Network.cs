@@ -108,10 +108,12 @@ namespace SccmTool.Core
     /// <summary>NetBIOS node status sorgusu (nbtstat -A, UDP 137). Kimlik doğrulama gerektirmez.</summary>
     public static class NetBiosClient
     {
-        public static byte[] BuildQuery()
+        public static byte[] BuildQuery() { return BuildQuery(0x4E, 0x42); }
+
+        /// <summary>Başlık (TxID, flags=0, QD=1) + '*' adının kodlanmış hâli (CKAAAA...) + NBSTAT(0x21) / IN(1).</summary>
+        public static byte[] BuildQuery(byte id0, byte id1)
         {
-            // Baslik (TxID 0x4E42, flags=0, QD=1) + '*' adinin kodlanmis hali (CKAAAA...) + NBSTAT(0x21) / IN(1)
-            var q = new List<byte> { 0x4E, 0x42, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0x20, 0x43, 0x4B };
+            var q = new List<byte> { id0, id1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0x20, 0x43, 0x4B };
             for (int i = 0; i < 30; i++) q.Add(0x41);
             q.AddRange(new byte[] { 0, 0, 0x21, 0, 1 });
             return q.ToArray();
@@ -138,13 +140,16 @@ namespace SccmTool.Core
             try
             {
                 u.Client.ReceiveTimeout = timeoutMs;
-                var q = BuildQuery();
+                // Her sorguda tahmin edilemeyen işlem kimliği: yanıt yalnız bu kimlikle ve sorgulanan IP'den kabul edilir
+                var rnd = Guid.NewGuid().ToByteArray();
+                byte id0 = rnd[0], id1 = rnd[1];
+                var q = BuildQuery(id0, id1);
                 u.Send(q, q.Length, ip, 137);
                 var ep = new IPEndPoint(IPAddress.Any, 0);
                 var b = u.Receive(ref ep);
-                // Yalnız sorgulanan IP'den, aynı işlem kimliğiyle (0x4E42) gelen yanıt kabul edilir (sahte yanıtla kimlik doğrulama atlatılamasın)
+                // Yalnız sorgulanan IP'den, aynı işlem kimliğiyle gelen yanıt kabul edilir (sahte yanıtla kimlik doğrulama atlatılamasın)
                 IPAddress target;
-                if (!IPAddress.TryParse(ip, out target) || !ep.Address.Equals(target) || b == null || b.Length < 2 || b[0] != 0x4E || b[1] != 0x42) return null;
+                if (!IPAddress.TryParse(ip, out target) || !ep.Address.Equals(target) || b == null || b.Length < 2 || b[0] != id0 || b[1] != id1) return null;
                 return Parse(b);
             }
             catch { return null; }

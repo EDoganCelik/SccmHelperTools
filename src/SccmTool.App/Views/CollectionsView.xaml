@@ -12,14 +12,29 @@
             <TextBox Text="{Binding RuleNameTemplate, UpdateSourceTrigger=LostFocus}" Width="150" ToolTip="{}{Host}, {User}, {Date}"/>
         </WrapPanel>
         <WrapPanel DockPanel.Dock="Top" Style="{DynamicResource Toolbar}">
-            <Button Content="Koleksiyona Ekle" Command="{Binding AddCommand}" Style="{DynamicResource PrimaryButton}" ToolTip="Direct üyelik kuralı (onay + DRY-RUN + üst sınır)"/>
-            <Button Content="Koleksiyondan Çıkar" Command="{Binding RemoveCommand}"/>
-            <Button Content="Üyelikleri oku" Command="{Binding ReadMembershipCommand}" ToolTip="Hedefler için SCCM kaydı + tanımlı koleksiyonlardaki direct üyelikler (salt okur)"/>
-            <Button Content="Üye listesi" Command="{Binding MembersCommand}"/>
-            <Button Content="Hedefler ↔ koleksiyon" Command="{Binding CompareCommand}"/>
-            <Button Content="Son işlemi geri al" Command="{Binding UndoCommand}"/>
-            <Button Content="Bilgiyi yenile" Command="{Binding InfoCommand}"/>
+            <!-- Grup 1: HEDEF CİHAZLAR üzerinde çalışanlar (Hedefler listesi / seçili satırlar) -->
+            <TextBlock Text="Hedef cihazlar:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,6,0"
+                       ToolTip="Bu gruptaki düğmeler sağdaki Hedefler listesindeki (ya da tabloda seçili) cihazlarla çalışır."/>
+            <Button Content="Koleksiyona Ekle" Command="{Binding AddCommand}" Style="{DynamicResource PrimaryButton}"
+                    ToolTip="Hedef cihazları seçili koleksiyona ekler (Direct üyelik kuralı; onay + DRY-RUN + üst sınır)."/>
+            <Button Content="Koleksiyondan Çıkar" Command="{Binding RemoveCommand}"
+                    ToolTip="Hedef cihazları seçili koleksiyondan çıkarır (yalnız Direct üyelik; onay + DRY-RUN + üst sınır)."/>
+            <Button Content="Hedeflerin üyeliklerini oku" Command="{Binding ReadMembershipCommand}"
+                    ToolTip="SALT OKUR. Hedef cihazların SCCM kaydını ve tanımlı koleksiyonlardan hangilerine üye olduğunu getirir. Sonuç: 'Hedef cihaz sonuçları' sekmesi."/>
+            <Button Content="Hedefleri koleksiyonla karşılaştır" Command="{Binding CompareCommand}"
+                    ToolTip="SALT OKUR. Hedef listesini seçili koleksiyonun üyeleriyle karşılaştırır: hangisi üye, hangisi değil. Sonuç: 'Karşılaştırma' sekmesi."/>
+            <Button Content="Son işlemi geri al" Command="{Binding UndoCommand}"
+                    ToolTip="Bu oturumdaki son ekleme / çıkarmanın tersini önerir (onay penceresiyle)."/>
+            <Rectangle Width="1" Height="22" Fill="{DynamicResource LineBrush}" Margin="8,0,12,0" VerticalAlignment="Center"/>
+            <!-- Grup 2: SEÇİLİ KOLEKSİYON üzerinde çalışanlar (Hedefler listesini kullanmaz) -->
+            <TextBlock Text="Seçili koleksiyon:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,6,0"
+                       ToolTip="Bu gruptaki düğmeler yalnız üstte seçili koleksiyonla çalışır; Hedefler listesi kullanılmaz."/>
+            <Button Content="Koleksiyonun üyelerini listele" Command="{Binding MembersCommand}"
+                    ToolTip="SALT OKUR. Seçili koleksiyonun TÜM üyelerini SCCM'den getirir (Hedefler listesinden bağımsız). Sonuç: 'Koleksiyon üyeleri' sekmesi."/>
+            <Button Content="Koleksiyon bilgisini yenile" Command="{Binding InfoCommand}"
+                    ToolTip="SALT OKUR. Soldaki bilgi kartını ve bağlı deployment'ları yeniden okur."/>
             <Button Content="Tanımları düzenle" Command="{Binding EditDefsCommand}" ToolTip="Koleksiyon kısayol tanımlarını ekle / sil (Tanımlar sekmesi)"/>
+            <Rectangle Width="1" Height="22" Fill="{DynamicResource LineBrush}" Margin="8,0,12,0" VerticalAlignment="Center"/>
             <Button Content="İptal" Command="{Binding CancelCommand}"/>
             <TextBlock Text="{Binding TargetHint}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0"/>
         </WrapPanel>
@@ -47,10 +62,10 @@
                 </StackPanel>
             </ScrollViewer>
             <TabControl Grid.Column="1" SelectedIndex="{Binding TabIndex}">
-                <TabItem Header="İşlem sonuçları">
+                <TabItem Header="Hedef cihaz sonuçları" ToolTip="Ekle / Çıkar ve 'Hedeflerin üyeliklerini oku' sonuçları (Hedefler listesindeki cihazlar)">
                     <local:ResultGrid View="{Binding Results}"/>
                 </TabItem>
-                <TabItem Header="Üye listesi">
+                <TabItem Header="Koleksiyon üyeleri" ToolTip="'Koleksiyonun üyelerini listele' sonucu: seçili koleksiyonun tüm üyeleri">
                     <local:ResultGrid View="{Binding MembersView}"/>
                 </TabItem>
                 <TabItem Header="Karşılaştırma">

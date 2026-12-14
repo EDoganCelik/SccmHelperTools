@@ -44,6 +44,8 @@ namespace SccmTool.App
             { "Minidump_Sayisi", P("Minidump", 80) },
             { "Son_Mavi_Ekran", P("Son Minidump", 125) },
             { "Son_Kontrol", P("Son Kontrol", 115) },
+            { "Dosya_Kontrol", P("Dosya Kontrol", 150) },
+            { "Registry_Degeri", P("Registry Degeri", 170) },
         };
 
         private static KeyValuePair<string, double> P(string h, double w) { return new KeyValuePair<string, double>(h, w); }
@@ -65,6 +67,7 @@ namespace SccmTool.App
         public static readonly string[] Action = { "Son_Islem", "Islem_Sonucu" };
         public static readonly string[] Power = { "Son_Acilis", "Son_Kapanma", "Calisma_Suresi" };
         /// <summary>Oturum açan kullanıcı + mavi ekran (Standart / Tam profil).</summary>
+        public static readonly string[] Probe = { "Dosya_Kontrol", "Registry_Degeri" };
         public static readonly string[] HostInfo = { "Oturum_Acan", "Mavi_Ekran", "Minidump_Sayisi", "Son_Mavi_Ekran" };
     }
 }

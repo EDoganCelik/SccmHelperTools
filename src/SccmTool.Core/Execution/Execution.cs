@@ -48,7 +48,7 @@ namespace SccmTool.Core
             {
                 Interlocked.Increment(ref _busy);
                 try { a(); }
-                catch { }
+                catch (Exception ex) { DiagLog.Write("HostThrottle: iş parçacığında yakalanmamış hata", ex); }
                 finally { Interlocked.Decrement(ref _busy); }
             }
         }
@@ -197,6 +197,19 @@ namespace SccmTool.Core
 
         public ObservableCollection<JobInfo> Jobs { get; private set; }
         public TimeSpan DefaultPerHostTimeout = TimeSpan.FromSeconds(120);
+
+        /// <summary>
+        /// Arayüz geri çağrısında (sonuç işleme) beklenmeyen hata. Önceden sessizce yutuluyordu; artık tanılama günlüğüne
+        /// yazılır ve uygulama durum çubuğunda gösterebilsin diye bu olay tetiklenir (arayüz iş parçacığında).
+        /// </summary>
+        public event Action<string, Exception> CallbackError;
+
+        private void ReportCallbackError(string title, Exception ex)
+        {
+            DiagLog.Write("İş sonucu işlenirken hata: " + title, ex);
+            var h = CallbackError;
+            if (h != null) { try { h(title, ex); } catch { } }
+        }
         public HostThrottle Throttle { get { return _throttle; } }
         public IUiSink Sink { get { return _sink; } }
 
@@ -229,7 +242,7 @@ namespace SccmTool.Core
                     job.Done = job.Done + 1;
                     if (kind != OutcomeKind.Completed) job.Failed = job.Failed + 1;
                     try { onResult(new JobOutcome<T> { Host = host, Result = res, Kind = kind, Error = err ?? "" }); }
-                    catch { }
+                    catch (Exception ex) { ReportCallbackError(job.Title + " / " + host, ex); }
                     job.CheckFinished();
                 });
             };
@@ -288,7 +301,7 @@ namespace SccmTool.Core
                 if (Interlocked.CompareExchange(ref reported, 1, 0) != 0) return;
                 _sink.Post(() =>
                 {
-                    try { onDone(res, err, cancelled); } catch { }
+                    try { onDone(res, err, cancelled); } catch (Exception ex) { ReportCallbackError(job.Title, ex); }
                     if (existing == null)
                     {
                         job.Done = 1;

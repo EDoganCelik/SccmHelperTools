@@ -65,7 +65,9 @@
     <Compile Include="Services\Services.cs" />
     <Compile Include="SmsProvider\Collections.cs" />
     <Compile Include="SmsProvider\Scripts.cs" />
+    <Compile Include="SmsProvider\Deployments.cs" />
     <Compile Include="SmsProvider\SmsSite.cs" />
+    <Compile Include="SmsProvider\SugDeploy.cs" />
     <Compile Include="TaskSequence\TaskSequence.cs" />
     <Compile Include="Wmi\Wmi.cs" />
   </ItemGroup>

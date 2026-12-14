@@ -32,7 +32,8 @@
     <ApplicationVersion>1.0.0.%2a</ApplicationVersion>
     <IsWebBootstrapper>false</IsWebBootstrapper>
     <UseApplicationTrust>false</UseApplicationTrust>
-    <BootstrapperEnabled>true</BootstrapperEnabled>
+    <!-- Kapalı ortam: ClickOnce kurulum programı ön koşulları (.NET) üreticinin sitesinden İNDİRMEYE çalışmasın -->
+    <BootstrapperEnabled>false</BootstrapperEnabled>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <PlatformTarget>x64</PlatformTarget>
@@ -186,6 +187,14 @@
     <Compile Include="Views\SoftwareCenterView.xaml.cs">
       <DependentUpon>SoftwareCenterView.xaml</DependentUpon>
     </Compile>
+    <Page Include="Views\DeploymentsView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Compile Include="Views\DeploymentsView.xaml.cs">
+      <DependentUpon>DeploymentsView.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Screens\Deployments.cs" />
     <Compile Include="Controls\ResultModel.cs" />
     <Compile Include="Mvvm\Mvvm.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
@@ -275,6 +284,12 @@
     <Compile Include="..\SccmTool.Core\SmsProvider\Scripts.cs">
       <Link>Core\SmsProvider\Scripts.cs</Link>
     </Compile>
+    <Compile Include="..\SccmTool.Core\SmsProvider\Deployments.cs">
+      <Link>Core\SmsProvider\Deployments.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\SmsProvider\SugDeploy.cs">
+      <Link>Core\SmsProvider\SugDeploy.cs</Link>
+    </Compile>
     <Compile Include="..\SccmTool.Core\SmsProvider\SmsSite.cs">
       <Link>Core\SmsProvider\SmsSite.cs</Link>
     </Compile>
@@ -293,7 +308,7 @@
     <BootstrapperPackage Include=".NETFramework,Version=v4.8">
       <Visible>False</Visible>
       <ProductName>Microsoft .NET Framework 4.8 %28x86 ve x64%29</ProductName>
-      <Install>true</Install>
+      <Install>false</Install>
     </BootstrapperPackage>
     <BootstrapperPackage Include="Microsoft.Net.Framework.3.5.SP1">
       <Visible>False</Visible>

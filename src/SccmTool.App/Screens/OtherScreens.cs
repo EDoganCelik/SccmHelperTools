@@ -253,8 +253,23 @@ namespace SccmTool.App
         public string Value { get { return _v; } set { SetProperty(ref _v, value ?? ""); } }
     }
 
+    /// <summary>Ayarlar > Menü ekranları: bir ekranın sol menüde görünüp görünmeyeceği (anında kaydedilir).</summary>
+    public sealed class ScreenToggle : ObservableObject
+    {
+        private bool _visible;
+        public ScreenViewModel Screen { get; set; }
+        public string Title { get { return Screen.Title; } }
+        public bool IsVisible
+        {
+            get { return _visible; }
+            set { if (SetProperty(ref _visible, value) && AppHost.Current.Main != null) AppHost.Current.Main.SetScreenHidden(Screen, !value); }
+        }
+        internal void Init(bool visible) { _visible = visible; OnPropertyChanged("IsVisible"); }
+    }
+
     public sealed class SettingsViewModel : ScreenViewModel
     {
+        public ObservableCollection<ScreenToggle> ScreenToggles { get; private set; }
         public override string Title { get { return "Ayarlar"; } }
         public override string Glyph { get { return ""; } }
 
@@ -318,6 +333,7 @@ namespace SccmTool.App
         public SettingsViewModel()
         {
             ParserScripts = new ObservableCollection<CmScript>();
+            ScreenToggles = new ObservableCollection<ScreenToggle>();
             RefreshParserScriptsCommand = new RelayCommand(RefreshParserScripts, () => H.Connected);
             StateRules = new ObservableCollection<StateRuleRow>();
             Themes = new List<string> { "Light", "Dark" };
@@ -364,7 +380,21 @@ namespace SccmTool.App
         public override void OnActivated()
         {
             Load();
+            FillScreenToggles();
             if (H.Connected && !_catalogLoaded) RefreshParserScripts();
+        }
+
+        private void FillScreenToggles()
+        {
+            var m = H.Main;
+            if (m == null) return;
+            ScreenToggles.Clear();
+            foreach (var s in m.Screens.Where(m.CanHide))
+            {
+                var t = new ScreenToggle { Screen = s };
+                t.Init(!m.IsHidden(s));
+                ScreenToggles.Add(t);
+            }
         }
 
         /// <summary>SCCM'deki script kataloğunu (SMS_Scripts, SADECE OKUR) okur; seçim korunur.</summary>
@@ -472,6 +502,7 @@ namespace SccmTool.App
             if (errs.Count > 0) { Ui.Warn(string.Join("\n", errs)); return; }
             // Parser script'i burada YAZILMAZ: seçildiği anda kaydedilir (PersistParserScript).
             s.ServiceSets = sets;
+            foreach (var k in s.TemplateExtras.Keys.ToList()) if (!sets.ContainsKey(k)) s.TemplateExtras.Remove(k);   // silinen / yeniden adlandırılan şablonun dosya-registry kısmı
             bool parserChanged = !cols.SequenceEqual(s.ParserColumns);
             s.SmsServer = (SmsServer ?? "").Trim();
             s.PingOnly = (PingOnly ?? "").Trim();
@@ -498,8 +529,34 @@ namespace SccmTool.App
 
     // ==================== Ana Menu ====================
 
+    /// <summary>
+    /// Ana Menü kartları için ekran bilgisi (XAML: {Binding Show[DeviceCheck]} / {Binding Open[DeviceCheck]}).
+    /// Anahtar ekran sınıfının adının başıdır. Gizlenen ekranın kartı da gizlenir; kısayol metni görünen sıraya göre yazılır.
+    /// </summary>
+    public sealed class ScreenMap
+    {
+        private readonly bool _openText;
+        public ScreenMap(bool openText) { _openText = openText; }
+
+        public object this[string key]
+        {
+            get
+            {
+                var m = AppHost.Current.Main;
+                var vm = m == null || m.Screens == null ? null : m.Screens.FirstOrDefault(x => x.GetType().Name.StartsWith(key ?? "-", StringComparison.Ordinal));
+                if (!_openText) return vm != null && !m.IsHidden(vm) ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+                var nav = m == null || vm == null || m.NavItems == null ? null : m.NavItems.FirstOrDefault(n => ReferenceEquals(n.Screen, vm));
+                return nav != null && nav.Shortcut.Length > 0 ? "Aç  (" + nav.Shortcut + ")" : "Aç";
+            }
+        }
+    }
+
     public sealed class HomeViewModel : ScreenViewModel
     {
+        /// <summary>Kart görünürlüğü (gizlenen ekranın kartı da gizlenir).</summary>
+        public ScreenMap Show { get { return new ScreenMap(false); } }
+        /// <summary>"Aç (Ctrl+N)" düğme metni: kısayol, menüde görünen sıraya göre.</summary>
+        public ScreenMap Open { get { return new ScreenMap(true); } }
         private readonly DispatcherTimer _timer;
         public override string Title { get { return "Ana Menü"; } }
         public override string Glyph { get { return ""; } }

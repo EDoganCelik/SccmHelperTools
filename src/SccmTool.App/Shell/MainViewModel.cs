@@ -38,11 +38,12 @@ namespace SccmTool.App
         public ClientActionsViewModel ClientActions { get; private set; }
         public UpdatesViewModel Updates { get; private set; }
         public SoftwareCenterViewModel SoftwareCenter { get; private set; }
+        public DeploymentsViewModel Deployments { get; private set; }
         public AdDataViewModel AdData { get; private set; }
         public AuditLogViewModel AuditLog { get; private set; }
         public SettingsViewModel Settings { get; private set; }
         public List<ScreenViewModel> Screens { get; private set; }
-        public List<NavItem> NavItems { get; private set; }
+        public ObservableCollection<NavItem> NavItems { get; private set; }
         public TargetsViewModel Targets { get; private set; }
         public DeviceCardViewModel Card { get; private set; }
         public ObservableCollection<JobInfo> Jobs { get { return H.Jobs.Jobs; } }
@@ -74,15 +75,17 @@ namespace SccmTool.App
             ClientActions = new ClientActionsViewModel();
             Updates = new UpdatesViewModel();
             SoftwareCenter = new SoftwareCenterViewModel();
+            Deployments = new DeploymentsViewModel();
             AdData = new AdDataViewModel();
             AuditLog = new AuditLogViewModel();
             Settings = new SettingsViewModel();
-            Screens = new List<ScreenViewModel> { Home, DeviceCheck, Scripts, Parser, TaskSequence, Collections, ClientActions, Updates, SoftwareCenter, AdData, AuditLog, Settings };
-            NavItems = Screens.Select((s, i) => new NavItem { Screen = s, Shortcut = i < 9 ? "Ctrl+" + (i + 1) : "" }).ToList();
+            Screens = new List<ScreenViewModel> { Home, DeviceCheck, Scripts, Parser, TaskSequence, Collections, ClientActions, Updates, SoftwareCenter, Deployments, AdData, AuditLog, Settings };
+            NavItems = new ObservableCollection<NavItem>();
+            RebuildNav();
             Card = new DeviceCardViewModel();
             PaletteItems = new ObservableCollection<PaletteCommand>();
 
-            NavigateIndexCommand = new RelayCommand(p => { int i; if (int.TryParse(Convert.ToString(p), out i) && i >= 1 && i <= Screens.Count) Navigate(Screens[i - 1]); });
+            NavigateIndexCommand = new RelayCommand(p => { int i; if (int.TryParse(Convert.ToString(p), out i) && i >= 1 && i <= NavItems.Count) Navigate(NavItems[i - 1].Screen); });
             ToggleNavCommand = new RelayCommand(() => { NavCollapsed = !NavCollapsed; });
             ToggleTargetsCommand = new RelayCommand(() => { TargetsCollapsed = !TargetsCollapsed; });
             ToggleJobsCommand = new RelayCommand(() => JobsOpen = !JobsOpen);
@@ -130,6 +133,36 @@ namespace SccmTool.App
         }
 
         public ScreenViewModel CurrentScreen { get { return _current; } }
+
+        /// <summary>Ana Menü ve Ayarlar her zaman görünür (gizlenenler buradan geri açılır).</summary>
+        public bool CanHide(ScreenViewModel s) { return !ReferenceEquals(s, Home) && !ReferenceEquals(s, Settings); }
+
+        public bool IsHidden(ScreenViewModel s)
+        {
+            return CanHide(s) && H.S.Ui.HiddenScreens != null && H.S.Ui.HiddenScreens.Any(t => string.Equals(t, s.Title, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>Ayarlar'dan çağrılır: ekranı gizler / gösterir, kaydeder ve menüyü yeniden kurar.</summary>
+        public void SetScreenHidden(ScreenViewModel s, bool hidden)
+        {
+            if (!CanHide(s)) return;
+            if (H.S.Ui.HiddenScreens == null) H.S.Ui.HiddenScreens = new List<string>();
+            var list = H.S.Ui.HiddenScreens;
+            list.RemoveAll(t => string.Equals(t, s.Title, StringComparison.OrdinalIgnoreCase));
+            if (hidden) list.Add(s.Title);
+            H.SaveSettings();
+            RebuildNav();
+        }
+
+        /// <summary>Sol menü: gizli olmayan ekranlar; Ctrl+1..9 görünen sıraya göre.</summary>
+        private void RebuildNav()
+        {
+            NavItems.Clear();
+            foreach (var s in Screens.Where(x => !IsHidden(x)))
+                NavItems.Add(new NavItem { Screen = s, Shortcut = NavItems.Count < 9 ? "Ctrl+" + (NavItems.Count + 1) : "" });
+            _selectedNav = NavItems.FirstOrDefault(n => ReferenceEquals(n.Screen, _current));
+            OnPropertyChanged("SelectedNav");
+        }
 
         public NavItem SelectedNav
         {
@@ -254,7 +287,7 @@ namespace SccmTool.App
         private IEnumerable<PaletteCommand> AllPalette()
         {
             foreach (var n in NavItems) { var s = n.Screen; yield return new PaletteCommand { Text = "Git: " + s.Title, Screen = n.Shortcut, Execute = () => Navigate(s) }; }
-            foreach (var s in Screens)
+            foreach (var s in Screens.Where(x => !IsHidden(x)))
                 foreach (var p in s.Palette())
                 {
                     var screen = s; var cmd = p;

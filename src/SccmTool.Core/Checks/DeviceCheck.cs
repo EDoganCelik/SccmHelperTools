@@ -20,6 +20,11 @@ namespace SccmTool.Core
         public bool ReadPower = true;
         /// <summary>Oturum açan kullanıcı + mavi ekran (Standart ve Tam profil, kimliği doğrulanmış cihaz).</summary>
         public bool ReadHostInfo = true;
+        /// <summary>Dosya kontrolü (boşsa yapılmaz): yerel yol, ör. C:\Windows\System32\x.dll.</summary>
+        public string FilePath = "";
+        /// <summary>Registry kontrolü (yol boşsa yapılmaz): HKLM\... / HKU\... ve değer adı.</summary>
+        public string RegPath = "";
+        public string RegValue = "";
     }
 
     public sealed class DeviceCheckResult
@@ -31,6 +36,9 @@ namespace SccmTool.Core
         public PowerInfo Power;
         public BsodInfo Bsod;
         public string LoggedOnUser;
+        /// <summary>Dosya / registry kontrolü (istenmediyse ya da cihaz doğrulanmadıysa null).</summary>
+        public ProbeResult File;
+        public ProbeResult Registry;
         public TsClientState Ts;
         public string ErrorMessage = "";
         public OpState State = OpState.Fail;
@@ -75,6 +83,16 @@ namespace SccmTool.Core
                     r.LoggedOnUser = LoggedOnUserReader.Read(host);
                     ct.ThrowIfCancellationRequested();
                     r.Bsod = BsodReader.Read(host);
+                }
+                if (reach.Identity == IdentityState.Verified && !string.IsNullOrWhiteSpace(ctx.FilePath))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    r.File = RemoteFileReader.Read(host, ctx.FilePath);
+                }
+                if (reach.Identity == IdentityState.Verified && !string.IsNullOrWhiteSpace(ctx.RegPath))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    r.Registry = RemoteRegistryReader.Read(host, ctx.RegPath, ctx.RegValue);
                 }
             }
 

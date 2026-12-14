@@ -117,6 +117,7 @@ namespace SccmTool.App
         {
             var w = NewWindow(title, 460, 190);
             w.ResizeMode = ResizeMode.NoResize;
+            w.SizeToContent = SizeToContent.Height;   // çok satırlı açıklamada butonlar kesilmesin
             var sp = new StackPanel { Margin = new Thickness(16) };
             sp.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap });
             var tb = new TextBox { Text = def ?? "" };

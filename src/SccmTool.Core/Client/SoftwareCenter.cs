@@ -339,7 +339,7 @@ namespace SccmTool.Core
             try
             {
                 var ps = WmiConnector.Connect(host, PolicyRoot + "\\Machine\\ActualConfig");
-                var cands = WmiConnector.Query(ps, "SELECT * FROM CCM_SoftwareDistribution WHERE PKG_PackageID='" + Wql(p.PackageId) + "'", TimeSpan.FromSeconds(90))
+                var cands = WmiConnector.Query(ps, "SELECT * FROM CCM_SoftwareDistribution WHERE PKG_PackageID='" + Wql.Escape(p.PackageId) + "'", TimeSpan.FromSeconds(90))
                     .Where(o => p.IsTaskSequence || p.ProgramId.Length == 0 || string.Equals(o.Str("PRG_ProgramID"), p.ProgramId, StringComparison.OrdinalIgnoreCase))
                     .Where(o => p.AdvertisementId.Length == 0 || string.Equals(o.Str("ADV_AdvertisementID"), p.AdvertisementId, StringComparison.OrdinalIgnoreCase))
                     .ToList();
@@ -393,7 +393,7 @@ namespace SccmTool.Core
             try
             {
                 var s = WmiConnector.Connect(host, "root\\ccm\\scheduler");
-                foreach (var o in WmiConnector.Query(s, "SELECT ScheduleID FROM CCM_Scheduler_History WHERE ScheduleID LIKE '%" + Wql(adv) + "%'", TimeSpan.FromSeconds(60)))
+                foreach (var o in WmiConnector.Query(s, "SELECT ScheduleID FROM CCM_Scheduler_History WHERE ScheduleID LIKE '%" + Wql.Escape(adv) + "%'", TimeSpan.FromSeconds(60)))
                 {
                     string id = o.Str("ScheduleID");
                     if (match(id)) return id;
@@ -403,7 +403,7 @@ namespace SccmTool.Core
             try
             {
                 var ps = WmiConnector.Connect(host, PolicyRoot + "\\Machine\\ActualConfig");
-                foreach (var o in WmiConnector.Query(ps, "SELECT ScheduledMessageID FROM CCM_Scheduler_ScheduledMessage WHERE ScheduledMessageID LIKE '%" + Wql(adv) + "%'", TimeSpan.FromSeconds(60)))
+                foreach (var o in WmiConnector.Query(ps, "SELECT ScheduledMessageID FROM CCM_Scheduler_ScheduledMessage WHERE ScheduledMessageID LIKE '%" + Wql.Escape(adv) + "%'", TimeSpan.FromSeconds(60)))
                 {
                     string id = o.Str("ScheduledMessageID");
                     if (match(id)) return id;
@@ -412,8 +412,6 @@ namespace SccmTool.Core
             catch { }
             return null;
         }
-
-        private static string Wql(string s) { return (s ?? "").Replace("\\", "\\\\").Replace("'", "\\'"); }
 
         public static ScActionResult RunProgram(string host, ScProgram p)
         {

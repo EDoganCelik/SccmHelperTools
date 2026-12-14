@@ -1,0 +1,360 @@
+<UserControl x:Class="SccmTool.App.DeploymentsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SccmTool.App">
+    <UserControl.Resources>
+        <!-- Satır rengi: Kind = ok / warn / fail / muted -->
+        <Style x:Key="DpRow" TargetType="DataGridRow">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="ok"><Setter Property="Background" Value="{DynamicResource OkBg}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="warn"><Setter Property="Background" Value="{DynamicResource WarnBg}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="fail"><Setter Property="Background" Value="{DynamicResource FailBg}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="muted"><Setter Property="Foreground" Value="{DynamicResource MutedFg}"/></DataTrigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SelectionBg}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource SelectionFg}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="DpGrid" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="SelectionMode" Value="Extended"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="RowStyle" Value="{StaticResource DpRow}"/>
+            <Setter Property="MinRowHeight" Value="26"/>
+            <Setter Property="ClipboardCopyMode" Value="IncludeHeader"/>
+        </Style>
+        <Style x:Key="Num" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+        <Style x:Key="Lbl" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+        <Style x:Key="Chip" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="10,2"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+    </UserControl.Resources>
+    <UserControl.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding RefreshCurrentCommand}"/>
+    </UserControl.InputBindings>
+
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Dağıtımlar" Style="{DynamicResource H1}"/>
+        <TabControl SelectedIndex="{Binding TabIndex}">
+
+            <!-- ================= DAĞITIM İZLEME ================= -->
+            <TabItem Header="Dağıtım İzleme (salt okur)">
+                <Grid Margin="0,6,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="120"/>
+                        <RowDefinition Height="6"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="120"/>
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0" Style="{DynamicResource Toolbar}">
+                        <TextBlock Text="Dağıtım ara:" Style="{StaticResource Lbl}" FontWeight="SemiBold"/>
+                        <TextBox Text="{Binding ServerQuery, UpdateSourceTrigger=PropertyChanged}" Width="240"
+                                 ToolTip="SCCM'de aranır (tüm dağıtımlar çekilmez): yazılım / güncelleme grubu / program / koleksiyon adının bir parçası (en az 2 karakter) ya da tam Koleksiyon ID, Deployment ID, Paket ID, Assignment ID.">
+                            <TextBox.InputBindings><KeyBinding Key="Return" Command="{Binding RefreshSummariesCommand}"/></TextBox.InputBindings>
+                        </TextBox>
+                        <Button Content="Getir (F5)" Command="{Binding RefreshSummariesCommand}" Style="{DynamicResource PrimaryButton}" Margin="6,0,0,0"
+                                ToolTip="SMS_DeploymentSummary: yalnız arama metnine uyan dağıtımlar (başarılı / devam / hata / bilinmiyor sayılarıyla)."/>
+                        <Button Content="Excel'e aktar" Command="{Binding ExportSummariesCommand}" Margin="6,0,0,0" ToolTip="Görünen (süzülmüş) dağıtım listesini .xlsx olarak kaydeder."/>
+                        <Rectangle Width="1" Height="22" Fill="{DynamicResource LineBrush}" Margin="12,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Sonuçlarda süz:" Style="{StaticResource Lbl}"/>
+                        <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=250}" Width="160"
+                                 ToolTip="Getirilen sonuçlar içinde süzer (SCCM'e yeniden sorgu gitmez)."/>
+                        <ComboBox ItemsSource="{Binding TypeFilters}" SelectedIndex="{Binding TypeFilter}" Width="150" Margin="8,0,0,0"/>
+                        <ComboBox ItemsSource="{Binding StatusFilters}" SelectedIndex="{Binding StatusFilter}" Width="150" Margin="6,0,0,0"/>
+                        <ComboBox ItemsSource="{Binding IntentFilters}" SelectedIndex="{Binding IntentFilter}" Width="170" Margin="6,0,0,0"/>
+                        <Rectangle Width="1" Height="22" Fill="{DynamicResource LineBrush}" Margin="12,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="Cihaz ara:" Style="{StaticResource Lbl}" FontWeight="SemiBold"/>
+                        <TextBox Text="{Binding DeviceQuery, UpdateSourceTrigger=PropertyChanged}" Width="150"
+                                 ToolTip="Bir cihazın tüm dağıtımlardaki durumu (uygulama, güncelleme, paket / TS)">
+                            <TextBox.InputBindings><KeyBinding Key="Return" Command="{Binding FindDeviceCommand}"/></TextBox.InputBindings>
+                        </TextBox>
+                        <Button Content="Bul" Command="{Binding FindDeviceCommand}" Margin="6,0,0,0"/>
+                    </WrapPanel>
+                    <TextBlock Grid.Row="1" Text="{Binding MonitorInfo}" Style="{DynamicResource Muted}" Margin="0,2,0,6" TextWrapping="Wrap"/>
+
+                    <DataGrid Grid.Row="2" ItemsSource="{Binding SummariesView}" SelectedItem="{Binding SelectedSummary}" Style="{StaticResource DpGrid}" SelectionMode="Single">
+                        <DataGrid.InputBindings>
+                            <MouseBinding Gesture="LeftDoubleClick" Command="{Binding LoadAssetsCommand}"/>
+                        </DataGrid.InputBindings>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Tür" Binding="{Binding TypeText}" Width="120"/>
+                            <DataGridTextColumn Header="Yazılım / grup" Binding="{Binding Name}" Width="300"/>
+                            <DataGridTextColumn Header="Koleksiyon" Binding="{Binding CollectionName}" Width="220"/>
+                            <DataGridTextColumn Header="Amaç" Binding="{Binding IntentText}" Width="90"/>
+                            <DataGridTextColumn Header="Hedef" Binding="{Binding Targeted}" Width="60" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Başarılı" Binding="{Binding Success}" Width="65" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Devam" Binding="{Binding InProgress}" Width="60" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Hata" Binding="{Binding Error}" Width="55" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Bilinmiyor" Binding="{Binding Unknown}" Width="75" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Diğer" Binding="{Binding Other}" Width="55" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Başarı" Binding="{Binding SuccessPct}" Width="60" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Dağıtım zamanı" Binding="{Binding DeploymentTimeText}" SortMemberPath="DeploymentTime" Width="120"/>
+                            <DataGridTextColumn Header="Deadline" Binding="{Binding DeadlineText}" SortMemberPath="Deadline" Width="120"/>
+                            <DataGridTextColumn Header="Son özetleme" Binding="{Binding SummarizationText}" SortMemberPath="SummarizationTime" Width="120"/>
+                            <DataGridTextColumn Header="Koleksiyon ID" Binding="{Binding CollectionId}" Width="95"/>
+                            <DataGridTextColumn Header="Deployment ID" Binding="{Binding DeploymentId}" Width="150"/>
+                            <DataGridTextColumn Header="Paket ID" Binding="{Binding PackageId}" Width="85"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" ResizeBehavior="PreviousAndNext"/>
+
+                    <DockPanel Grid.Row="4" Margin="0,2,0,4">
+                        <Button DockPanel.Dock="Left" Content="Cihaz durumunu getir" Command="{Binding LoadAssetsCommand}" Style="{DynamicResource PrimaryButton}" Margin="0,0,10,0"
+                                ToolTip="Seçili dağıtımın cihaz bazlı durumu (uygulama, güncelleme grubu, paket, Task Sequence). Satıra çift tıklamak da aynı işi yapar."/>
+                        <TextBlock Text="{Binding SelectedTitle}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <DockPanel Grid.Row="5" Margin="0,0,0,4">
+                        <WrapPanel DockPanel.Dock="Top">
+                            <Button Content="{Binding CountError}" Style="{StaticResource Chip}" Command="{Binding SetAssetFilterCommand}" CommandParameter="5" Background="{DynamicResource FailBg}"/>
+                            <Button Content="{Binding CountProgress}" Style="{StaticResource Chip}" Command="{Binding SetAssetFilterCommand}" CommandParameter="2" Background="{DynamicResource WarnBg}"/>
+                            <Button Content="{Binding CountUnknown}" Style="{StaticResource Chip}" Command="{Binding SetAssetFilterCommand}" CommandParameter="4" Background="{DynamicResource PendingBg}"/>
+                            <Button Content="{Binding CountOk}" Style="{StaticResource Chip}" Command="{Binding SetAssetFilterCommand}" CommandParameter="1" Background="{DynamicResource OkBg}"/>
+                            <Button Content="{Binding CountReq}" Style="{StaticResource Chip}" Command="{Binding SetAssetFilterCommand}" CommandParameter="3"/>
+                            <Button Content="Tümü" Style="{StaticResource Chip}" Command="{Binding SetAssetFilterCommand}" CommandParameter=""/>
+                            <TextBlock Text="Süz:" Style="{StaticResource Lbl}" Margin="8,0,6,0"/>
+                            <TextBox Text="{Binding AssetSearch, UpdateSourceTrigger=PropertyChanged, Delay=250}" Width="200" ToolTip="Cihaz, kullanıcı, ayrıntı, hata kodu, dağıtım adı"/>
+                            <Rectangle Width="1" Height="22" Fill="{DynamicResource LineBrush}" Margin="12,0" VerticalAlignment="Center"/>
+                            <Button Content="Hedeflere ekle" Command="{Binding AssetsToTargetsCommand}" CommandParameter="{Binding SelectedItems, ElementName=assetGrid}"
+                                    ToolTip="Seçili satırların cihazlarını (seçim yoksa görünen tüm satırları) Hedefler listesine ekler."/>
+                            <Button Content="Yazılım Merkezi'nde aç" Command="{Binding AssetsToScCommand}" CommandParameter="{Binding SelectedItems, ElementName=assetGrid}" Margin="6,0,0,0"
+                                    ToolTip="Seçili (seçim yoksa görünen) cihazları Uzak Yazılım Merkezi'nde açar."/>
+                            <Button Content="Kopyala" Command="{Binding CopyAssetsCommand}" CommandParameter="{Binding SelectedItems, ElementName=assetGrid}" Margin="6,0,0,0"
+                                    ToolTip="Seçili (seçim yoksa görünen) satırları sekmeyle ayrılmış metin olarak panoya kopyalar (Excel'e yapıştırılabilir)."/>
+                            <Button Content="Excel'e aktar" Command="{Binding ExportAssetsCommand}" Margin="6,0,0,0" ToolTip="Görünen (süzülmüş) cihaz satırlarını .xlsx olarak kaydeder."/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding AssetInfo}" Style="{DynamicResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    </DockPanel>
+
+                    <DataGrid x:Name="assetGrid" Grid.Row="6" ItemsSource="{Binding AssetsView}" Style="{StaticResource DpGrid}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Cihaz" Binding="{Binding Device}" Width="150" FontWeight="SemiBold"/>
+                            <DataGridTextColumn Header="Durum" Binding="{Binding StatusText}" SortMemberPath="Status" Width="150"/>
+                            <DataGridTextColumn Header="Ayrıntı" Binding="{Binding Detail}" Width="340"/>
+                            <DataGridTextColumn Header="Hata kodu" Binding="{Binding ErrorCode}" Width="100"/>
+                            <DataGridTextColumn Header="Zaman" Binding="{Binding TimeText}" SortMemberPath="Time" Width="120"/>
+                            <DataGridTextColumn Header="Kullanıcı" Binding="{Binding User}" Width="130"/>
+                            <DataGridTextColumn Header="Dağıtım" Binding="{Binding DeploymentName}" Width="260"/>
+                            <DataGridTextColumn Header="Tür" Binding="{Binding DeploymentType}" Width="120"/>
+                            <DataGridTextColumn Header="Koleksiyon" Binding="{Binding CollectionName}" Width="200"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- ================= SUG DEPLOY (DeployControl) ================= -->
+            <TabItem Header="SUG Deploy (DeployControl)">
+                <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="500"/>
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="400" MinWidth="300"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*" MinHeight="140"/>
+                            <RowDefinition Height="6"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="150" MinHeight="60"/>
+                            <RowDefinition Height="6"/>
+                            <RowDefinition Height="130" MinHeight="50"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,4">
+                            <TextBlock DockPanel.Dock="Left" Text="Software Update Group:" FontWeight="SemiBold" Style="{StaticResource Lbl}"/>
+                            <Button DockPanel.Dock="Right" Content="Ortamdaki SUG'ları yükle" Command="{Binding LoadSugsCommand}" Margin="6,0,0,0"
+                                    ToolTip="SMS_AuthorizationList: ortamdaki tüm Software Update Group'ları okur."/>
+                            <ComboBox ItemsSource="{Binding Sugs}" SelectedItem="{Binding SelectedSug}"
+                                      ToolTip="★ işaretli SUG state.json'daki son kayıttır ve varsayılan olarak seçilir. Ortamdaki herhangi bir SUG seçilebilir."/>
+                        </DockPanel>
+                        <TextBlock Grid.Row="1" Text="{Binding StateText}" Style="{DynamicResource Muted}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+
+                        <DockPanel Grid.Row="2" Margin="0,0,0,4">
+                            <TextBlock DockPanel.Dock="Left" Text="Collection ID'leri:" Style="{StaticResource Lbl}"/>
+                            <Button DockPanel.Dock="Right" Content="Tümünü çek" Command="{Binding AddAllCommand}" Margin="6,0,0,0" ToolTip="Ortamdaki TÜM cihaz koleksiyonlarını okuyup cache'e ekler."/>
+                            <Button DockPanel.Dock="Right" Content="Listeye ekle" Command="{Binding AddIdsCommand}" Margin="6,0,0,0"/>
+                            <TextBox Text="{Binding IdsText, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Collection ID'lerini boşluk, virgül, noktalı virgül veya satır sonu ile ayırarak yapıştırın. Örn: EDC00012, EDC00034"/>
+                        </DockPanel>
+
+                        <WrapPanel Grid.Row="3" Style="{DynamicResource Toolbar}">
+                            <TextBlock Text="Süz:" Style="{StaticResource Lbl}"/>
+                            <TextBox Text="{Binding ColFilterText, UpdateSourceTrigger=PropertyChanged, Delay=200}" Width="180" ToolTip="Koleksiyon adı veya ID"/>
+                            <CheckBox Content="Yalnız bu SUG'ın deploy edilmediği" IsChecked="{Binding OnlyNotDeployed}" VerticalAlignment="Center" Margin="10,0"/>
+                            <Button Content="Görünenleri işaretle" Command="{Binding CheckVisibleCommand}"/>
+                            <Button Content="İşaretleri kaldır" Command="{Binding UncheckAllCommand}" Margin="6,0,0,0"/>
+                            <Button Content="Deploy bilgisini yenile (F5)" Command="{Binding RefreshDeploymentsCommand}" Margin="6,0,0,0"
+                                    ToolTip="Cache'deki tüm koleksiyonların deploy bilgisini SCCM'den (SMS_UpdateGroupAssignment) tek sorguyla yeniler."/>
+                            <Button Content="İşaretlileri cache'den çıkar" Command="{Binding RemoveFromCacheCommand}" Margin="6,0,0,0"
+                                    ToolTip="Yalnız bu listeden (cache) çıkarır; SCCM'de hiçbir şey silinmez."/>
+                        </WrapPanel>
+
+                        <DockPanel Grid.Row="4">
+                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding ColInfo}" Style="{DynamicResource Muted}" Margin="0,4,0,0"/>
+                            <DataGrid ItemsSource="{Binding ColsView}" SelectedItem="{Binding SelectedCol}" Style="{StaticResource DpGrid}" SelectionMode="Single">
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="Deploy" Width="58" SortMemberPath="IsChecked">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Command="{Binding DataContext.CheckChangedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Collection ID" Binding="{Binding Id}" Width="95"/>
+                                    <DataGridTextColumn Header="Ad" Binding="{Binding Name}" Width="240"/>
+                                    <DataGridTextColumn Header="Üye" Binding="{Binding Members}" Width="55" ElementStyle="{StaticResource Num}"/>
+                                    <DataGridTextColumn Header="Tür" Binding="{Binding TypeText}" Width="70"/>
+                                    <DataGridTextColumn Header="Bu SUG deploy?" Binding="{Binding Deployed}" Width="95"/>
+                                    <DataGridTextColumn Header="Deploy tarihi" Binding="{Binding DeployedDate}" Width="115"/>
+                                    <DataGridTextColumn Header="Deploy şekli" Binding="{Binding Shape}" Width="360"/>
+                                    <DataGridTextColumn Header="Toplam deploy" Binding="{Binding DepCount}" Width="90" ElementStyle="{StaticResource Num}"/>
+                                    <DataGridTextColumn Header="Son deploy" Binding="{Binding Last}" Width="260"/>
+                                    <DataGridTextColumn Header="Cache'e alındı" Binding="{Binding Cached}" Width="130"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+
+                        <GridSplitter Grid.Row="5" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" ResizeBehavior="PreviousAndNext"/>
+                        <DockPanel Grid.Row="6" Margin="0,2,0,4">
+                            <Button DockPanel.Dock="Right" Content="Seçili deployment'ı sil" Command="{Binding DeleteDeploymentsCommand}" CommandParameter="{Binding SelectedItems, ElementName=historyGrid}"
+                                    Padding="10,1" ToolTip="Alttaki tablodan seçilen SUG deployment'larını SCCM'den siler (onay + DRY-RUN + işlem kaydı). Ctrl / Shift ile birden fazla seçilebilir."/>
+                            <TextBlock Text="{Binding HistoryTitle}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <DataGrid x:Name="historyGrid" Grid.Row="7" ItemsSource="{Binding History}" Style="{StaticResource DpGrid}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Deployment adı" Binding="{Binding Name}" Width="260"/>
+                                <DataGridTextColumn Header="SUG" Binding="{Binding SugName}" Width="200"/>
+                                <DataGridTextColumn Header="Oluşturma" Binding="{Binding CreatedText}" Width="115"/>
+                                <DataGridTextColumn Header="Başlangıç" Binding="{Binding StartText}" Width="115"/>
+                                <DataGridTextColumn Header="Deadline" Binding="{Binding DeadlineText}" Width="115"/>
+                                <DataGridTextColumn Header="Tür" Binding="{Binding Type}" Width="80"/>
+                                <DataGridTextColumn Header="Şekil" Binding="{Binding Shape}" Width="360"/>
+                                <DataGridTextColumn Header="Etkin" Binding="{Binding Enabled}" Width="55"/>
+                                <DataGridTextColumn Header="Assignment ID" Binding="{Binding AssignmentID}" Width="100"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <GridSplitter Grid.Row="8" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" ResizeBehavior="PreviousAndNext"/>
+                        <DockPanel Grid.Row="9">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2">
+                                <Button DockPanel.Dock="Right" Content="Günlük dosyasını aç" Command="{Binding OpenLogCommand}" Padding="8,1"/>
+                                <TextBlock Style="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><Run Text="Günlük: "/><Run Text="{Binding LogPath, Mode=OneWay}"/></TextBlock>
+                            </DockPanel>
+                            <ListBox ItemsSource="{Binding LogLines}" FontFamily="Consolas" FontSize="11.5"/>
+                        </DockPanel>
+                    </Grid>
+
+                    <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent"/>
+
+                    <!-- Ayarlar + deploy -->
+                    <DockPanel Grid.Column="2">
+                        <Border DockPanel.Dock="Bottom" Style="{DynamicResource Card}" Margin="0,8,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Önizleme" Style="{DynamicResource H2}"/>
+                                <TextBlock Text="{Binding PreviewName}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding DeploySummary}" Style="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                                <Button Content="İşaretli koleksiyonlara deploy et" Command="{Binding DeployCommand}" Style="{DynamicResource PrimaryButton}" HorizontalAlignment="Stretch"
+                                        ToolTip="Önce SUG ve koleksiyonlar SCCM'den doğrulanır, sonra onay penceresi açılır (DRY-RUN = betikteki Simülasyon). Aynı adlı deployment varsa o koleksiyon atlanır."/>
+                            </StackPanel>
+                        </Border>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="0,0,6,0">
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button DockPanel.Dock="Right" Content="Varsayılanlar" Command="{Binding DefaultsCommand}" Padding="8,1"/>
+                                    <TextBlock Text="Deploy ayarları" Style="{DynamicResource H2}" VerticalAlignment="Center"/>
+                                </DockPanel>
+
+                                <Expander Header="Genel" IsExpanded="True" Margin="0,0,0,6">
+                                    <StackPanel Margin="4,4,0,0">
+                                        <TextBlock Text="Deployment adı şablonu ({SUG}, {CollectionID}, {CollectionName})" Style="{DynamicResource Muted}"/>
+                                        <TextBox Text="{Binding NameFormat, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6"/>
+                                        <TextBlock Text="Açıklama" Style="{DynamicResource Muted}"/>
+                                        <TextBox Text="{Binding Description}" Margin="0,2,0,6"/>
+                                        <TextBlock Text="Tür" Style="{DynamicResource Muted}"/>
+                                        <ComboBox ItemsSource="{Binding DeployTypes}" SelectedIndex="{Binding DeployType}" Margin="0,2,0,6"/>
+                                        <CheckBox Content="Deployment etkin" IsChecked="{Binding DeployEnabled}"/>
+                                    </StackPanel>
+                                </Expander>
+
+                                <Expander Header="Zamanlama" IsExpanded="True" Margin="0,0,0,6">
+                                    <Grid Margin="4,4,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/><ColumnDefinition Width="120"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                        <TextBlock Text="Başlangıç" Style="{StaticResource Lbl}"/>
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding TimeModes}" SelectedIndex="{Binding StartMode}" Margin="0,0,6,4"/>
+                                        <TextBox Grid.Column="2" Text="{Binding StartText}" IsEnabled="{Binding StartCustomEnabled}" Margin="0,0,0,4" ToolTip="yyyy-MM-dd HH:mm"/>
+                                        <TextBlock Grid.Row="1" Text="Deadline" Style="{StaticResource Lbl}"/>
+                                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding TimeModes}" SelectedIndex="{Binding DeadlineMode}" IsEnabled="{Binding IsRequired}" Margin="0,0,6,4"/>
+                                        <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding DeadlineText}" IsEnabled="{Binding DeadCustomEnabled}" Margin="0,0,0,4" ToolTip="yyyy-MM-dd HH:mm"/>
+                                        <StackPanel Grid.Row="2" Grid.ColumnSpan="3">
+                                            <CheckBox Content="UTC (GMT) zaman kullan" IsChecked="{Binding UseGmt}"/>
+                                            <CheckBox Content="Rastgele dağıtım (RandomizationEnabled)" IsChecked="{Binding Randomize}"/>
+                                            <CheckBox Content="Yumuşak deadline (SoftDeadlineEnabled)" IsChecked="{Binding SoftDeadline}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Expander>
+
+                                <Expander Header="Kullanıcı deneyimi ve yeniden başlatma" IsExpanded="True" Margin="0,0,0,6">
+                                    <StackPanel Margin="4,4,0,0">
+                                        <ComboBox ItemsSource="{Binding UxModes}" SelectedIndex="{Binding Ux}" Margin="0,0,0,6"/>
+                                        <CheckBox Content="Kurulum bakım penceresi dışında (OverrideServiceWindows)" IsChecked="{Binding OverrideSW}"/>
+                                        <CheckBox Content="Restart bakım penceresi dışında (RebootOutsideOfServiceWindows)" IsChecked="{Binding RebootOutside}"/>
+                                        <CheckBox Content="Restart'ı bastır: iş istasyonları" IsChecked="{Binding SupWs}"/>
+                                        <CheckBox Content="Restart'ı bastır: sunucular" IsChecked="{Binding SupSrv}"/>
+                                        <CheckBox Content="Yazma filtreli cihazlarda kalıcı yap" IsChecked="{Binding WriteFilter}"/>
+                                        <CheckBox Content="Restart sonrası tam tarama (RequirePostRebootFullScan)" IsChecked="{Binding PostReboot}"/>
+                                    </StackPanel>
+                                </Expander>
+
+                                <Expander Header="İndirme (DPLocality)" IsExpanded="True" Margin="0,0,0,6">
+                                    <StackPanel Margin="4,4,0,0">
+                                        <CheckBox Content="Yerel DP'den indir (16)" IsChecked="{Binding DpLocal}"/>
+                                        <CheckBox Content="Uzak / komşu DP'den indir (64)" IsChecked="{Binding DpRemote}"/>
+                                        <CheckBox Content="Ölçümlü bağlantıda indir (524288)" IsChecked="{Binding Metered}"/>
+                                        <CheckBox Content="Microsoft Update'ten indir (262144)" IsChecked="{Binding Wumu}"/>
+                                        <TextBlock Text="{Binding DpLocalityText}" Style="{DynamicResource Muted}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </Expander>
+
+                                <Expander Header="Diğer" Margin="0,0,0,6">
+                                    <StackPanel Margin="4,4,0,0">
+                                        <TextBlock Text="State mesajları" Style="{DynamicResource Muted}"/>
+                                        <ComboBox ItemsSource="{Binding Verbosities}" SelectedIndex="{Binding Verbosity}" Margin="0,2,0,6"/>
+                                        <CheckBox Content="Wake-on-LAN (zorunlu dağıtımda istemciyi uyandır)" IsChecked="{Binding Wol}" ToolTip="Use Wake-on-LAN to wake up clients for required deployments. Varsayılan kapalı."/>
+                                        <CheckBox Content="Alt hedeflere uygula (ApplyToSubTargets)" IsChecked="{Binding SubTargets}"/>
+                                        <CheckBox Content="Operations Manager uyarılarını kapat" IsChecked="{Binding MomDis}"/>
+                                        <CheckBox Content="Hata durumunda Operations Manager uyarısı" IsChecked="{Binding MomFail}"/>
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

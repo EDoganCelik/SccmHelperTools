@@ -24,46 +24,46 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
-                <Border Style="{DynamicResource Card}" Width="340">
+                <Border Style="{DynamicResource Card}" Width="340" Visibility="{Binding Show[AdData]}">
                     <StackPanel>
                         <TextBlock Text="AD Verisi" Style="{DynamicResource H2}"/>
                         <TextBlock Text="{Binding AdText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                         <Button Content="AD Verisi ekranı" Command="{Binding GoCommand}" CommandParameter="AdData" HorizontalAlignment="Left"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{DynamicResource Card}" Width="340">
+                <Border Style="{DynamicResource Card}" Width="340" Visibility="{Binding Show[DeviceCheck]}">
                     <StackPanel>
                         <TextBlock Text="Cihaz Kontrolü" Style="{DynamicResource H2}"/>
                         <TextBlock Text="{Binding CheckText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                        <Button Content="Aç  (Ctrl+2)" Command="{Binding GoCommand}" CommandParameter="DeviceCheck" HorizontalAlignment="Left"/>
+                        <Button Content="{Binding Open[DeviceCheck]}" Command="{Binding GoCommand}" CommandParameter="DeviceCheck" HorizontalAlignment="Left"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{DynamicResource Card}" Width="340">
+                <Border Style="{DynamicResource Card}" Width="340" Visibility="{Binding Show[Scripts]}">
                     <StackPanel>
                         <TextBlock Text="SCCM Script" Style="{DynamicResource H2}"/>
                         <TextBlock Text="{Binding ScriptText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                        <Button Content="Aç  (Ctrl+3)" Command="{Binding GoCommand}" CommandParameter="Scripts" HorizontalAlignment="Left"/>
+                        <Button Content="{Binding Open[Scripts]}" Command="{Binding GoCommand}" CommandParameter="Scripts" HorizontalAlignment="Left"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{DynamicResource Card}" Width="340">
+                <Border Style="{DynamicResource Card}" Width="340" Visibility="{Binding Show[Parser]}">
                     <StackPanel>
                         <TextBlock Text="Update Parser" Style="{DynamicResource H2}"/>
                         <TextBlock Text="{Binding ParserText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                        <Button Content="Aç  (Ctrl+4)" Command="{Binding GoCommand}" CommandParameter="Parser" HorizontalAlignment="Left"/>
+                        <Button Content="{Binding Open[Parser]}" Command="{Binding GoCommand}" CommandParameter="Parser" HorizontalAlignment="Left"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{DynamicResource Card}" Width="340">
+                <Border Style="{DynamicResource Card}" Width="340" Visibility="{Binding Show[TaskSequence]}">
                     <StackPanel>
                         <TextBlock Text="Task Sequence" Style="{DynamicResource H2}"/>
                         <TextBlock Text="{Binding TsText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                        <Button Content="Aç  (Ctrl+5)" Command="{Binding GoCommand}" CommandParameter="TaskSequence" HorizontalAlignment="Left"/>
+                        <Button Content="{Binding Open[TaskSequence]}" Command="{Binding GoCommand}" CommandParameter="TaskSequence" HorizontalAlignment="Left"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{DynamicResource Card}" Width="340">
+                <Border Style="{DynamicResource Card}" Width="340" Visibility="{Binding Show[Collections]}">
                     <StackPanel>
                         <TextBlock Text="Koleksiyonlar" Style="{DynamicResource H2}"/>
                         <TextBlock Text="{Binding CollText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                        <Button Content="Aç  (Ctrl+6)" Command="{Binding GoCommand}" CommandParameter="Collections" HorizontalAlignment="Left"/>
+                        <Button Content="{Binding Open[Collections]}" Command="{Binding GoCommand}" CommandParameter="Collections" HorizontalAlignment="Left"/>
                     </StackPanel>
                 </Border>
             </WrapPanel>

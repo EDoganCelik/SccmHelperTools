@@ -28,6 +28,12 @@ namespace SccmTool.App
             if (power) cols.AddRange(Cols.Power);
             bool hostInfo = profile != CheckProfile.Quick && view.HasColumn("Mavi_Ekran");
             if (hostInfo) cols.AddRange(Cols.HostInfo);
+            // Dosya / registry kontrolü: kutu doluysa ve kolon gizlenmemişse (gizli kolon için uzak sorgu yapılmaz)
+            var ex = (H.S.CheckExtras ?? new CheckExtras()).Normalized();
+            bool fileChk = profile != CheckProfile.Quick && ex.FilePath.Length > 0 && view.IsColumnShown("Dosya_Kontrol");
+            bool regChk = profile != CheckProfile.Quick && ex.RegPath.Length > 0 && view.IsColumnShown("Registry_Degeri");
+            if (fileChk) cols.Add("Dosya_Kontrol");
+            if (regChk) cols.Add("Registry_Degeri");
             if (profile == CheckProfile.Full && ts != null) cols.AddRange(Cols.Ts);
             bool sccm = withSccm && H.Connected;
             if (sccm) cols.AddRange(Cols.Sccm);
@@ -44,10 +50,13 @@ namespace SccmTool.App
                 TsDeploymentId = ts != null ? (ts.DeploymentId ?? "") : "",
                 Site = H.Site,
                 ReadPower = power,
-                ReadHostInfo = hostInfo
+                ReadHostInfo = hostInfo,
+                FilePath = fileChk ? ex.FilePath : "",
+                RegPath = regChk ? ex.RegPath : "",
+                RegValue = regChk ? ex.RegValue : ""
             };
             string tsName = ts != null ? ts.Name : "";
-            Action<JobOutcome<DeviceCheckResult>> apply = o => ApplyCheck(view, o, profile, tsName, memo, power);
+            Action<JobOutcome<DeviceCheckResult>> apply = o => ApplyCheck(view, o, profile, tsName, memo, power, fileChk, regChk);
             Func<string, System.Threading.CancellationToken, DeviceCheckResult> work = (h, ct) => DeviceCheckService.Run(h, ctx, ct);
             var list = hosts.ToList();
             if (!sccm) return H.Jobs.Start(title, module, list, work, apply);
@@ -106,7 +115,8 @@ namespace SccmTool.App
         }
 
         /// <summary>Update-GridFromCheck + Update-FromCheck birleşimi.</summary>
-        public static void ApplyCheck(ResultView view, JobOutcome<DeviceCheckResult> o, CheckProfile profile, string tsName, Dictionary<string, ServiceMemo> memo, bool power)
+        public static void ApplyCheck(ResultView view, JobOutcome<DeviceCheckResult> o, CheckProfile profile, string tsName, Dictionary<string, ServiceMemo> memo, bool power,
+            bool fileChk = false, bool regChk = false)
         {
             string h = o.Host;
             if (!o.Ok || o.Result == null)
@@ -158,6 +168,12 @@ namespace SccmTool.App
                     v["Oturum_Acan"] = nc; v["Mavi_Ekran"] = nc; v["Minidump_Sayisi"] = ""; v["Son_Mavi_Ekran"] = "";
                 }
             }
+            if (fileChk || regChk)
+            {
+                string nc = !r.Reach.Online ? Texts.Unreachable : r.Reach.Identity == IdentityState.Exempt ? "Kontrol edilmedi (sadece ping)" : "Kontrol edilmedi";
+                if (fileChk) v["Dosya_Kontrol"] = r.File != null ? r.File.Text : nc;
+                if (regChk) v["Registry_Degeri"] = r.Registry != null ? r.Registry.Text : nc;
+            }
             string err = string.Join(" | ", new[] { ad.Detail, r.ErrorMessage }.Where(x => !string.IsNullOrEmpty(x)));
             string note = ShortText.Reason(err, r.Reach.DnsText, r.Reach.OnlineText);
             string d = "Kontrol: DNS=" + r.Reach.DnsText + "; Online=" + r.Reach.OnlineText + "; Kimlik=" + r.Reach.IdentityText + "; AD=" + ad.Status + "; LastLogon=" + ad.LastLogon +
@@ -168,6 +184,8 @@ namespace SccmTool.App
             if (r.Power != null) d += "\r\n" + r.Power.Detail;
             if (r.LoggedOnUser != null) d += "\r\nOturum acan: " + r.LoggedOnUser;
             if (r.Bsod != null) d += "\r\n" + r.Bsod.Detail;
+            if (r.File != null) d += "\r\n" + r.File.Detail;
+            if (r.Registry != null) d += "\r\n" + r.Registry.Detail;
             if (r.Ts != null)
             {
                 var tv = TsStateMapper.Map(r.Ts, H.StateRules);
@@ -210,7 +228,7 @@ namespace SccmTool.App
             _profile = H.S.DefaultProfile == "Quick" ? 0 : H.S.DefaultProfile == "FullNoTs" ? 2 : H.S.DefaultProfile == "Full" ? 3 : 1;
             InitResults(new ResultView("DeviceCheck", Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "AD_Durumu", "AD_LastLogon", "Calisan_Servisler", "Calismayan_Servisler",
                 "CcmExec_Durumu", "SCCM_Kayit", "Boundary_Groups", "OS_Build", "OS_Build_Anlik", "Son_Acilis", "Son_Kapanma", "Calisma_Suresi", "Oturum_Acan", "Mavi_Ekran", "Minidump_Sayisi", "Son_Mavi_Ekran",
-                "Uye_Koleksiyonlar", "TS_Durum", "TS_Adim", "TS_HataKodu", "TS_SonGuncelleme",
+                "Dosya_Kontrol", "Registry_Degeri", "Uye_Koleksiyonlar", "TS_Durum", "TS_Adim", "TS_HataKodu", "TS_SonGuncelleme",
                 "Son_Islem", "Islem_Sonucu", "Hata_Not")));
             Results.AutoRefreshAction = () =>
             {
@@ -264,7 +282,46 @@ namespace SccmTool.App
             }
         }
 
-        // ---------- servis şablonları ----------
+        // ---------- dosya / registry kontrolü (RemoteServiceManager'daki kutuların karşılığı; WMI ile, SMB / Remote Registry yok) ----------
+
+        private CheckExtras Ex { get { if (H.S.CheckExtras == null) H.S.CheckExtras = new CheckExtras(); return H.S.CheckExtras; } }
+
+        public string FilePathText
+        {
+            get { return Ex.FilePath ?? ""; }
+            set { SetExtra(x => x.FilePath = (value ?? "").Trim(), "FilePathText"); var e = Ex.FilePath.Length > 0 ? RemoteFileReader.Validate(Ex.FilePath) : null; if (e != null) H.Status("Dosya yolu: " + e); }
+        }
+
+        public string RegPathText
+        {
+            get { return Ex.RegPath ?? ""; }
+            set { SetExtra(x => x.RegPath = (value ?? "").Trim(), "RegPathText"); var e = Ex.RegPath.Length > 0 ? RemoteRegistryReader.Validate(Ex.RegPath, Ex.RegValue) : null; if (e != null) H.Status("Registry yolu: " + e); }
+        }
+
+        public string RegValueText
+        {
+            get { return Ex.RegValue ?? ""; }
+            set { SetExtra(x => x.RegValue = (value ?? "").Trim(), "RegValueText"); }
+        }
+
+        private void SetExtra(Action<CheckExtras> set, string prop)
+        {
+            var before = Ex.Normalized();
+            set(Ex);
+            if (!before.SameAs(Ex)) H.SaveSettings();
+            OnPropertyChanged(prop);
+            SyncSelectedSet();
+        }
+
+        private void RaiseExtras() { OnPropertyChanged("FilePathText"); OnPropertyChanged("RegPathText"); OnPropertyChanged("RegValueText"); }
+
+        private CheckExtras ExtrasOf(string set)
+        {
+            CheckExtras e;
+            return set != null && H.S.TemplateExtras.TryGetValue(set, out e) && e != null ? e.Normalized() : new CheckExtras().Normalized();
+        }
+
+        // ---------- şablonlar: servisler + dosya yolu + registry yolu + registry değeri ----------
 
         private string _selectedSet;
         private bool _syncing;
@@ -272,7 +329,7 @@ namespace SccmTool.App
         public ICommand SaveSetCommand { get; private set; }
         public ICommand DeleteSetCommand { get; private set; }
 
-        /// <summary>Şablon seçilince servis kutusu o şablonla doldurulur (kutuya yine elle yazılabilir).</summary>
+        /// <summary>Şablon seçilince servis, dosya ve registry kutuları o şablonla doldurulur (kutulara yine elle yazılabilir).</summary>
         public string SelectedServiceSet
         {
             get { return _selectedSet; }
@@ -282,15 +339,20 @@ namespace SccmTool.App
                 List<string> l;
                 if (!H.S.ServiceSets.TryGetValue(value, out l) || l.Count == 0) return;
                 H.S.Services = l.ToList();
+                H.S.CheckExtras = ExtrasOf(value);
                 H.SaveSettings();
                 OnPropertyChanged("ServicesText");
-                H.Status("Servis şablonu uygulandı: " + value + " (" + string.Join(", ", l) + ")");
+                RaiseExtras();
+                OnPropertyChanged("ServiceSetHint");
+                var x = H.S.CheckExtras;
+                H.Status("Şablon uygulandı: " + value + " (" + string.Join(", ", l) + ")" + (x.FilePath.Length > 0 ? " · dosya: " + x.FilePath : "") +
+                         (x.RegPath.Length > 0 ? " · registry: " + x.RegPath + (x.RegValue.Length > 0 ? " : " + x.RegValue : "") : ""));
             }
         }
 
         public string ServiceSetHint
         {
-            get { return _selectedSet == null ? "(özel liste — 'Şablon olarak kaydet' ile saklayabilirsiniz)" : ""; }
+            get { return _selectedSet == null ? "(özel — 'Şablon olarak kaydet' servis, dosya ve registry kutularını birlikte saklar)" : ""; }
         }
 
         private void LoadServiceSets()
@@ -309,7 +371,9 @@ namespace SccmTool.App
         private void SyncSelectedSet()
         {
             var cur = H.S.Services;
-            string match = H.S.ServiceSets.Where(kv => kv.Value.Count == cur.Count && kv.Value.Zip(cur, (a, b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase)).All(x => x))
+            var ex = Ex;
+            string match = H.S.ServiceSets.Where(kv => kv.Value.Count == cur.Count && kv.Value.Zip(cur, (a, b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase)).All(x => x) &&
+                                                       ExtrasOf(kv.Key).SameAs(ex))
                 .Select(kv => kv.Key).OrderBy(k => k, StringComparer.CurrentCultureIgnoreCase).FirstOrDefault();
             _syncing = true;
             try { SelectedServiceSet = match; }
@@ -319,7 +383,11 @@ namespace SccmTool.App
 
         private void SaveSet()
         {
-            var name = Ui.Prompt("Servis şablonu kaydet", "Şablon adı (şu anki liste: " + string.Join(", ", H.S.Services) + "):", _selectedSet ?? "");
+            var ex = Ex.Normalized();
+            string what = "Servisler: " + string.Join(", ", H.S.Services) +
+                          (ex.FilePath.Length > 0 ? "\nDosya: " + ex.FilePath : "") +
+                          (ex.RegPath.Length > 0 ? "\nRegistry: " + ex.RegPath + (ex.RegValue.Length > 0 ? " : " + ex.RegValue : " : (Varsayılan)") : "");
+            var name = Ui.Prompt("Şablon kaydet", what + "\n\nŞablon adı:", _selectedSet ?? "");
             if (name == null) return;
             name = name.Trim();
             if (name.Length == 0 || name.Length > 60) { Ui.Warn("Şablon adı 1-60 karakter olmalı."); return; }
@@ -328,19 +396,22 @@ namespace SccmTool.App
             {
                 if (!Ui.Confirm("'" + existing + "' şablonu zaten var. Üzerine yazılsın mı?")) return;
                 H.S.ServiceSets.Remove(existing);
+                H.S.TemplateExtras.Remove(existing);
             }
             H.S.ServiceSets[name] = H.S.Services.ToList();
+            if (ex.IsEmpty) H.S.TemplateExtras.Remove(name); else H.S.TemplateExtras[name] = ex;
             H.SaveSettings();
             LoadServiceSets();
-            H.Status("Servis şablonu kaydedildi: " + name);
+            H.Status("Şablon kaydedildi: " + name);
         }
 
         private void DeleteSet()
         {
             var name = _selectedSet;
             if (name == null) { Ui.Info("Silmek için listeden bir şablon seçin."); return; }
-            if (!Ui.Confirm("'" + name + "' servis şablonu silinsin mi?\n(Kontrol edilen servis listesi değişmez.)")) return;
+            if (!Ui.Confirm("'" + name + "' şablonu silinsin mi?\n(Kutulardaki servis / dosya / registry değerleri değişmez.)")) return;
             H.S.ServiceSets.Remove(name);
+            H.S.TemplateExtras.Remove(name);
             H.SaveSettings();
             LoadServiceSets();
         }
@@ -356,7 +427,7 @@ namespace SccmTool.App
             return s.TsDefs.FirstOrDefault(t => t.Name == s.ActiveTs);
         }
 
-        public override void OnActivated() { OnPropertyChanged("ActiveTsText"); OnPropertyChanged("ServicesText"); LoadServiceSets(); }
+        public override void OnActivated() { OnPropertyChanged("ActiveTsText"); OnPropertyChanged("ServicesText"); RaiseExtras(); LoadServiceSets(); }
 
         /// <summary>Kontrol Et: Hedefler listesindeki tüm cihazlar; tablo baştan kurulur.</summary>
         public void Check()

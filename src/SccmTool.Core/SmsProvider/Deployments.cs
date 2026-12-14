@@ -1,0 +1,401 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Management;
+
+namespace SccmTool.Core
+{
+    /// <summary>SMS_DeploymentSummary satırı (konsoldaki Monitoring > Deployments listesi).</summary>
+    public sealed class DeploymentSummaryRow
+    {
+        public int FeatureType { get; set; }
+        public string SoftwareName { get; set; }
+        public string ProgramName { get; set; }
+        public string CollectionId { get; set; }
+        public string CollectionName { get; set; }
+        public string DeploymentId { get; set; }
+        public uint AssignmentId { get; set; }
+        public string PackageId { get; set; }
+        public uint CiId { get; set; }
+        public int Intent { get; set; }
+        public int Success { get; set; }
+        public int InProgress { get; set; }
+        public int Error { get; set; }
+        public int Unknown { get; set; }
+        public int Other { get; set; }
+        public int Targeted { get; set; }
+        public DateTime? DeploymentTime { get; set; }
+        public DateTime? Deadline { get; set; }
+        public DateTime? SummarizationTime { get; set; }
+
+        public DeploymentSummaryRow() { SoftwareName = ""; ProgramName = ""; CollectionId = ""; CollectionName = ""; DeploymentId = ""; PackageId = ""; }
+
+        public string DeploymentTimeText { get { return Fmt(DeploymentTime); } }
+        public string DeadlineText { get { return Fmt(Deadline); } }
+        public string SummarizationText { get { return Fmt(SummarizationTime); } }
+        private static string Fmt(DateTime? d) { return d.HasValue ? d.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : ""; }
+        public string TypeText { get { return DeploymentMonitorService.FeatureText(FeatureType); } }
+        public string IntentText { get { return Intent == 1 ? "Zorunlu" : Intent == 2 ? "İsteğe bağlı" : Intent == 3 ? "Simülasyon" : Intent.ToString(CultureInfo.InvariantCulture); } }
+        public string Name { get { return SoftwareName + (ProgramName.Length > 0 && FeatureType == 2 ? " / " + ProgramName : ""); } }
+        public bool CanDrill { get { return FeatureType == 1 || FeatureType == 2 || FeatureType == 5 || FeatureType == 7; } }
+        /// <summary>Başarı yüzdesi (hedeflenen = 0 ise boş).</summary>
+        public string SuccessPct
+        {
+            get
+            {
+                int t = Targeted > 0 ? Targeted : Success + InProgress + Error + Unknown + Other;
+                return t > 0 ? ((int)Math.Round(100.0 * Success / t)).ToString(CultureInfo.InvariantCulture) + "%" : "";
+            }
+        }
+        /// <summary>ok | warn | fail (satır rengi).</summary>
+        public string Kind { get { return Error > 0 ? "fail" : InProgress > 0 || Unknown > 0 ? "warn" : Success > 0 ? "ok" : ""; } }
+    }
+
+    /// <summary>Bir dağıtımda tek cihazın durumu (Monitoring > Deployment Status sekmeleri).</summary>
+    public sealed class DeploymentAssetRow
+    {
+        public string Device { get; set; }
+        public uint ResourceId { get; set; }
+        public string User { get; set; }
+        /// <summary>1 Başarılı, 2 Devam ediyor, 3 Gereksinim karşılanmadı, 4 Bilinmiyor, 5 Hata.</summary>
+        public int Status { get; set; }
+        public string Detail { get; set; }
+        public string ErrorCode { get; set; }
+        public DateTime? Time { get; set; }
+        // cihaz aramasında hangi dağıtım
+        public string DeploymentName { get; set; }
+        public string DeploymentType { get; set; }
+        public string CollectionName { get; set; }
+        public string DeploymentKey { get; set; }
+
+        public DeploymentAssetRow() { Device = ""; User = ""; Detail = ""; ErrorCode = ""; DeploymentName = ""; DeploymentType = ""; CollectionName = ""; DeploymentKey = ""; }
+
+        public string StatusText { get { return DeploymentMonitorService.StatusText(Status); } }
+        public string Kind { get { return Status == 1 ? "ok" : Status == 5 ? "fail" : Status == 2 || Status == 4 ? "warn" : ""; } }
+        public string TimeText { get { return Time.HasValue ? Time.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : ""; } }
+    }
+
+    /// <summary>
+    /// Dağıtım izleme — SALT OKUR. Konsolun Monitoring > Deployments ekranının kullandığı SMS Provider sınıfları:
+    ///  özet: SMS_DeploymentSummary (FeatureType 1 Uygulama, 2 Paket/Program, 5 Güncelleme, 6 Baseline, 7 Task Sequence)
+    ///  cihaz ayrıntısı: SMS_AppDeploymentAssetDetails (+ SMS_AppDeploymentErrorAssetDetails hata kodu),
+    ///                   SMS_SUMDeploymentAssetDetails, SMS_ClassicDeploymentAssetDetails (yoksa SMS_ClientAdvertisementStatus).
+    /// </summary>
+    public static class DeploymentMonitorService
+    {
+        public static string FeatureText(int f)
+        {
+            switch (f)
+            {
+                case 1: return "Uygulama";
+                case 2: return "Paket";
+                case 3: return "Mobil program";
+                case 4: return "Script";
+                case 5: return "Güncelleme grubu";
+                case 6: return "Baseline";
+                case 7: return "Task Sequence";
+                case 8: return "İçerik dağıtımı";
+                case 11: return "Yapılandırma ilkesi";
+                default: return "Tür " + f.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+
+        public static string StatusText(int s)
+        {
+            switch (s)
+            {
+                case 1: return "Başarılı";
+                case 2: return "Devam ediyor";
+                case 3: return "Gereksinim karşılanmadı";
+                case 4: return "Bilinmiyor";
+                case 5: return "Hata";
+                default: return "Bilinmiyor";
+            }
+        }
+
+        public const int MinQueryLength = 2;
+
+        /// <summary>
+        /// Arama metnine uyan dağıtım özetleri (TÜM dağıtımlar çekilmez; süzme SMS Provider tarafında, WQL ile yapılır).
+        /// Eşleşme: yazılım / güncelleme grubu adı, program adı ya da koleksiyon adı İÇERİR; veya
+        /// Koleksiyon ID / Deployment ID / Paket ID / Assignment ID TAM eşit.
+        /// </summary>
+        public static List<DeploymentSummaryRow> GetSummaries(SmsSite site, string query)
+        {
+            string q = (query ?? "").Trim();
+            if (q.Length < MinQueryLength) throw new ArgumentException("Arama metni en az " + MinQueryLength + " karakter olmalı.");
+            string like = Wql.Escape(LikeEscape(q));
+            string eq = Wql.Escape(q);
+            var where = new List<string>
+            {
+                "SoftwareName LIKE '%" + like + "%'",
+                "CollectionName LIKE '%" + like + "%'",
+                "ProgramName LIKE '%" + like + "%'",
+                "CollectionID = '" + eq + "'",
+                "DeploymentID = '" + eq + "'",
+                "PackageID = '" + eq + "'"
+            };
+            uint n;
+            if (uint.TryParse(q, NumberStyles.None, CultureInfo.InvariantCulture, out n)) where.Add("AssignmentID = " + n.ToString(CultureInfo.InvariantCulture));
+            var list = new List<DeploymentSummaryRow>();
+            foreach (var o in site.Query("SELECT * FROM SMS_DeploymentSummary WHERE " + string.Join(" OR ", where)))
+            {
+                list.Add(new DeploymentSummaryRow
+                {
+                    FeatureType = WmiExt.ToInt(o.Prop("FeatureType")),
+                    SoftwareName = FirstNonEmpty(o.Str("SoftwareName"), o.Str("ApplicationName"), o.Str("PackageID")),
+                    ProgramName = o.Str("ProgramName"),
+                    CollectionId = o.Str("CollectionID"),
+                    CollectionName = o.Str("CollectionName"),
+                    DeploymentId = o.Str("DeploymentID"),
+                    AssignmentId = (uint)(WmiExt.ToLong(o.Prop("AssignmentID")) ?? 0),
+                    PackageId = o.Str("PackageID"),
+                    CiId = (uint)(WmiExt.ToLong(o.Prop("CI_ID")) ?? 0),
+                    Intent = WmiExt.ToInt(o.Prop("DeploymentIntent")),
+                    Success = WmiExt.ToInt(o.Prop("NumberSuccess")),
+                    InProgress = WmiExt.ToInt(o.Prop("NumberInProgress")),
+                    Error = WmiExt.ToInt(o.Prop("NumberErrors")),
+                    Unknown = WmiExt.ToInt(o.Prop("NumberUnknown")),
+                    Other = WmiExt.ToInt(o.Prop("NumberOther")),
+                    Targeted = WmiExt.ToInt(o.Prop("NumberTargeted")),
+                    DeploymentTime = WmiDate.Parse(o.Prop("DeploymentTime")),
+                    Deadline = WmiDate.Parse(o.Prop("EnforcementDeadline")),
+                    SummarizationTime = WmiDate.Parse(o.Prop("SummarizationTime"))
+                });
+            }
+            return list;
+        }
+
+        /// <summary>WQL LIKE joker karakterleri (%, _, [) metin olarak aranır.</summary>
+        private static string LikeEscape(string s) { return s.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]"); }
+
+        /// <summary>Seçili dağıtımın cihaz bazlı durumu.</summary>
+        public static List<DeploymentAssetRow> GetAssets(SmsSite site, DeploymentSummaryRow d)
+        {
+            var scope = site.Scope();
+            switch (d.FeatureType)
+            {
+                case 1: return AppAssets(site, scope, "AssignmentID = " + d.AssignmentId.ToString(CultureInfo.InvariantCulture), d.AssignmentId);
+                case 5: return SumAssets(site, scope, "AssignmentID = " + d.AssignmentId.ToString(CultureInfo.InvariantCulture));
+                case 2:
+                case 7: return ClassicAssets(site, scope, d.DeploymentId, null);
+                default:
+                    throw new NotSupportedException(d.TypeText + " dağıtımları için cihaz ayrıntısı bu ekranda desteklenmiyor (yalnız özet sayıları).");
+            }
+        }
+
+        /// <summary>Bir cihazın TÜM dağıtımlardaki durumu (uygulama + güncelleme + paket / TS). Hata olan sınıf atlanır, notlara yazılır.</summary>
+        public static List<DeploymentAssetRow> FindDevice(SmsSite site, string device, IList<DeploymentSummaryRow> summaries, List<string> notes)
+        {
+            var scope = site.Scope();
+            string name = HostName.Short(device);
+            var res = new List<DeploymentAssetRow>();
+            var byAssign = new Dictionary<uint, DeploymentSummaryRow>();
+            var byDeployId = new Dictionary<string, DeploymentSummaryRow>(StringComparer.OrdinalIgnoreCase);
+            foreach (var s in summaries ?? new List<DeploymentSummaryRow>())
+            {
+                if (s.AssignmentId != 0 && (s.FeatureType == 1 || s.FeatureType == 5) && !byAssign.ContainsKey(s.AssignmentId)) byAssign[s.AssignmentId] = s;
+                if (s.DeploymentId.Length > 0 && !byDeployId.ContainsKey(s.DeploymentId)) byDeployId[s.DeploymentId] = s;
+            }
+            Action<DeploymentAssetRow, DeploymentSummaryRow, string> label = (r, s, fallback) =>
+            {
+                if (s != null) { r.DeploymentName = s.Name; r.DeploymentType = s.TypeText; r.CollectionName = s.CollectionName; }
+                else if (r.DeploymentName.Length == 0) r.DeploymentName = fallback;
+            };
+
+            try
+            {
+                foreach (var t in AppAssetsRaw(site, scope, "MachineName = '" + Wql.Escape(name) + "'"))
+                {
+                    DeploymentSummaryRow s; byAssign.TryGetValue(t.Item2, out s);
+                    t.Item1.DeploymentKey = "A|" + t.Item2.ToString(CultureInfo.InvariantCulture);
+                    if (t.Item1.DeploymentType.Length == 0) t.Item1.DeploymentType = "Uygulama";
+                    label(t.Item1, s, "Uygulama (AssignmentID " + t.Item2 + ")");
+                    res.Add(t.Item1);
+                }
+            }
+            catch (Exception ex) { notes.Add("Uygulamalar okunamadı: " + ex.Message); }
+
+            try
+            {
+                foreach (var o in site.Query(scope, "SELECT * FROM SMS_SUMDeploymentAssetDetails WHERE DeviceName = '" + Wql.Escape(name) + "'"))
+                {
+                    var r = SumRow(o);
+                    uint aid = (uint)(WmiExt.ToLong(o.Prop("AssignmentID")) ?? 0);
+                    DeploymentSummaryRow s; byAssign.TryGetValue(aid, out s);
+                    r.DeploymentKey = "A|" + aid.ToString(CultureInfo.InvariantCulture);
+                    r.DeploymentType = "Güncelleme grubu";
+                    label(r, s, FirstNonEmpty(o.Str("AssignmentName"), "Güncelleme (AssignmentID " + aid + ")"));
+                    res.Add(r);
+                }
+            }
+            catch (Exception ex) { notes.Add("Güncelleme dağıtımları okunamadı: " + ex.Message); }
+
+            try
+            {
+                foreach (var r in ClassicAssets(site, scope, null, name))
+                {
+                    DeploymentSummaryRow s = null;
+                    if (r.DeploymentKey.Length > 2) byDeployId.TryGetValue(r.DeploymentKey.Substring(2), out s);
+                    if (r.DeploymentType.Length == 0) r.DeploymentType = s != null ? s.TypeText : "Paket / TS";
+                    label(r, s, "Dağıtım " + r.DeploymentKey.Substring(Math.Min(2, r.DeploymentKey.Length)));
+                    res.Add(r);
+                }
+            }
+            catch (Exception ex) { notes.Add("Paket / TS dağıtımları okunamadı: " + ex.Message); }
+
+            return res;
+        }
+
+        // ---------- Uygulama ----------
+
+        private static List<DeploymentAssetRow> AppAssets(SmsSite site, ManagementScope scope, string where, uint assignmentId)
+        {
+            var rows = AppAssetsRaw(site, scope, where).Select(t => t.Item1).ToList();
+            // hata kodları ayrı sınıfta: yalnız hatalı satır varsa sorgulanır
+            if (rows.Any(r => r.Status == 5))
+            {
+                try
+                {
+                    var codes = new Dictionary<uint, string>();
+                    foreach (var e in site.Query(scope, "SELECT MachineID, ErrorCode FROM SMS_AppDeploymentErrorAssetDetails WHERE AssignmentID = " + assignmentId.ToString(CultureInfo.InvariantCulture)))
+                    {
+                        uint mid = (uint)(WmiExt.ToLong(e.Prop("MachineID")) ?? 0);
+                        string c = HexCode.Format(e.Prop("ErrorCode"));
+                        if (mid != 0 && c.Length > 0 && !codes.ContainsKey(mid)) codes[mid] = c;
+                    }
+                    foreach (var r in rows) { string c; if (r.ResourceId != 0 && codes.TryGetValue(r.ResourceId, out c)) r.ErrorCode = c; }
+                }
+                catch { /* hata kodu yalnız ek bilgi */ }
+            }
+            return rows;
+        }
+
+        private static List<Tuple<DeploymentAssetRow, uint>> AppAssetsRaw(SmsSite site, ManagementScope scope, string where)
+        {
+            var list = new List<Tuple<DeploymentAssetRow, uint>>();
+            foreach (var o in site.Query(scope, "SELECT * FROM SMS_AppDeploymentAssetDetails WHERE " + where))
+            {
+                int st = WmiExt.ToInt(o.Prop("AppStatusType"));
+                if (st == 0) st = WmiExt.ToInt(o.Prop("StatusType"));
+                string dt = o.Str("DTName");
+                int enf = WmiExt.ToInt(o.Prop("EnforcementState"));
+                var r = new DeploymentAssetRow
+                {
+                    Device = o.Str("MachineName"),
+                    ResourceId = (uint)(WmiExt.ToLong(o.Prop("MachineID")) ?? 0),
+                    User = o.Str("UserName"),
+                    Status = st,
+                    Detail = Join(dt.Length > 0 ? "DT: " + dt : "", enf != 0 ? "EnforcementState " + enf.ToString(CultureInfo.InvariantCulture) : ""),
+                    Time = WmiDate.Parse(o.Prop("StartTime")),
+                    DeploymentName = o.Str("AppName"),
+                    CollectionName = o.Str("CollectionName")
+                };
+                list.Add(Tuple.Create(r, (uint)(WmiExt.ToLong(o.Prop("AssignmentID")) ?? 0)));
+            }
+            return list;
+        }
+
+        // ---------- Güncelleme (SUM) ----------
+
+        private static List<DeploymentAssetRow> SumAssets(SmsSite site, ManagementScope scope, string where)
+        {
+            return site.Query(scope, "SELECT * FROM SMS_SUMDeploymentAssetDetails WHERE " + where).Select(SumRow).ToList();
+        }
+
+        private static DeploymentAssetRow SumRow(ManagementObject o)
+        {
+            return new DeploymentAssetRow
+            {
+                Device = o.Str("DeviceName"),
+                ResourceId = (uint)(WmiExt.ToLong(o.Prop("ResourceID")) ?? 0),
+                User = o.Str("UserID"),
+                Status = WmiExt.ToInt(o.Prop("StatusType")),
+                Detail = FirstNonEmpty(o.Str("StatusDescription"), o.Str("LastComplianceMessageDesc")),
+                ErrorCode = HexCode.Format(o.Prop("StatusErrorCode")),
+                Time = WmiDate.Parse(o.Prop("StatusTime")),
+                CollectionName = o.Str("CollectionName")
+            };
+        }
+
+        // ---------- Paket / TS (klasik) ----------
+
+        /// <summary>deploymentId ya da deviceName ile. Önce SMS_ClassicDeploymentAssetDetails; sınıf yoksa / hata verirse SMS_ClientAdvertisementStatus.</summary>
+        private static List<DeploymentAssetRow> ClassicAssets(SmsSite site, ManagementScope scope, string deploymentId, string deviceName)
+        {
+            var list = new List<DeploymentAssetRow>();
+            try
+            {
+                string where = deploymentId != null ? "DeploymentID = '" + Wql.Escape(deploymentId) + "'" : "DeviceName = '" + Wql.Escape(deviceName) + "'";
+                foreach (var o in site.Query(scope, "SELECT * FROM SMS_ClassicDeploymentAssetDetails WHERE " + where))
+                {
+                    list.Add(new DeploymentAssetRow
+                    {
+                        Device = FirstNonEmpty(o.Str("DeviceName"), o.Str("MachineName")),
+                        ResourceId = (uint)(WmiExt.ToLong(o.Prop("DeviceID")) ?? WmiExt.ToLong(o.Prop("ResourceID")) ?? 0),
+                        Status = WmiExt.ToInt(o.Prop("StatusType")),
+                        Detail = FirstNonEmpty(o.Str("StatusDescription"), o.Str("MessageDescription")),
+                        ErrorCode = HexCode.Format(o.Prop("StatusErrorCode")),
+                        Time = WmiDate.Parse(o.Prop("StatusTime")) ?? WmiDate.Parse(o.Prop("LastStatusTime")),
+                        DeploymentKey = "C|" + o.Str("DeploymentID"),
+                        DeploymentName = FirstNonEmpty(o.Str("PackageName"), o.Str("SoftwareName")),
+                        CollectionName = o.Str("CollectionName")
+                    });
+                }
+                return list;
+            }
+            catch { list.Clear(); }
+
+            // yedek yol: SMS_ClientAdvertisementStatus + SMS_R_System adları
+            string where2;
+            if (deploymentId != null) where2 = "AdvertisementID = '" + Wql.Escape(deploymentId) + "'";
+            else
+            {
+                var sys = site.Query(scope, "SELECT ResourceId, Name FROM SMS_R_System WHERE Name = '" + Wql.Escape(deviceName) + "'");
+                if (sys.Count == 0) return list;
+                where2 = Wql.OrClause(sys.Select(s => (uint)(WmiExt.ToLong(s.Prop("ResourceId")) ?? 0)).Where(x => x != 0).Distinct(), "ResourceID");
+            }
+            var raw = site.Query(scope, "SELECT * FROM SMS_ClientAdvertisementStatus WHERE " + where2);
+            var ids = raw.Select(o => (uint)(WmiExt.ToLong(o.Prop("ResourceID")) ?? 0)).Where(x => x != 0).Distinct().ToList();
+            var names = new Dictionary<uint, string>();
+            foreach (var part in Wql.Chunk(ids, 100))
+                foreach (var s in site.Query(scope, "SELECT ResourceId, Name FROM SMS_R_System WHERE " + Wql.OrClause(part, "ResourceId")))
+                {
+                    uint rid = (uint)(WmiExt.ToLong(s.Prop("ResourceId")) ?? 0);
+                    if (rid != 0) names[rid] = s.Str("Name");
+                }
+            foreach (var o in raw)
+            {
+                uint rid = (uint)(WmiExt.ToLong(o.Prop("ResourceID")) ?? 0);
+                string state = o.Str("LastStateName");
+                string nm; names.TryGetValue(rid, out nm);
+                list.Add(new DeploymentAssetRow
+                {
+                    Device = nm ?? rid.ToString(CultureInfo.InvariantCulture),
+                    ResourceId = rid,
+                    Status = ClassicState(state),
+                    Detail = Join(state, o.Str("LastStatusMessageIDName")),
+                    ErrorCode = HexCode.Format(o.Prop("LastExecutionResult")),
+                    Time = WmiDate.Parse(o.Prop("LastStatusTime")),
+                    DeploymentKey = "C|" + o.Str("AdvertisementID")
+                });
+            }
+            return list;
+        }
+
+        private static int ClassicState(string s)
+        {
+            s = (s ?? "").ToLowerInvariant();
+            if (s.Length == 0 || s.Contains("no status")) return 4;
+            if (s.Contains("succe")) return 1;
+            if (s.Contains("fail") || s.Contains("reject") || s.Contains("cancel")) return 5;
+            if (s.Contains("run") || s.Contains("wait") || s.Contains("retry") || s.Contains("progress") || s.Contains("accepted")) return 2;
+            return 4;
+        }
+
+        private static string FirstNonEmpty(params string[] v) { return v.FirstOrDefault(x => !string.IsNullOrEmpty(x)) ?? ""; }
+
+        private static string Join(params string[] v) { return string.Join(" · ", v.Where(x => !string.IsNullOrEmpty(x))); }
+    }
+}

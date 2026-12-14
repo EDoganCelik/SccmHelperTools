@@ -21,11 +21,29 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="12,0,0,4">
                 <TextBlock Text="Şablon:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <ComboBox ItemsSource="{Binding ServiceSets}" SelectedItem="{Binding SelectedServiceSet}" Width="200" ToolTip="Hazır servis şablonu — seçince servis listesi doldurulur"/>
-                <Button Content="Şablon olarak kaydet..." Command="{Binding SaveSetCommand}" Margin="6,0,0,0" ToolTip="Kutudaki servis listesini adlandırıp saklar"/>
+                <ComboBox ItemsSource="{Binding ServiceSets}" SelectedItem="{Binding SelectedServiceSet}" Width="200" ToolTip="Hazır şablon — seçince servis, dosya yolu, registry yolu ve registry değeri kutuları doldurulur"/>
+                <Button Content="Şablon olarak kaydet..." Command="{Binding SaveSetCommand}" Margin="6,0,0,0" ToolTip="Servis, dosya yolu, registry yolu ve registry değeri kutularını birlikte adlandırıp saklar"/>
                 <Button Content="Sil" Command="{Binding DeleteSetCommand}" Margin="0" ToolTip="Seçili şablonu siler"/>
                 <TextBlock Text="{Binding ServiceSetHint}" Foreground="{DynamicResource MutedFg}" VerticalAlignment="Center" Margin="8,0,0,0"/>
             </StackPanel>
+        </WrapPanel>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                <TextBlock Text="Dosya yolu:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox Text="{Binding FilePathText, UpdateSourceTrigger=LostFocus}" Width="300"
+                         ToolTip="Hedefte aranacak dosya, ör. C:\Windows\System32\drivers\x.sys. Sonuç: dosya sürümü; sürüm bilgisi yoksa True, dosya yoksa False. Boş bırakılırsa kontrol yapılmaz. WMI ile okunur (C$ / SMB kullanılmaz)."/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                <TextBlock Text="Registry yolu:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox Text="{Binding RegPathText, UpdateSourceTrigger=LostFocus}" Width="320"
+                         ToolTip="HKLM\... ya da HKU\... (ör. HKLM\SOFTWARE\Microsoft\SMS\Mobile Client). Boş bırakılırsa kontrol yapılmaz. WMI StdRegProv ile salt okunur (Remote Registry hizmeti gerekmez)."/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                <TextBlock Text="Registry değeri:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox Text="{Binding RegValueText, UpdateSourceTrigger=LostFocus}" Width="180"
+                         ToolTip="Okunacak değerin adı (ör. ProductVersion). Boş: anahtarın varsayılan değeri. Anahtar ya da değer yoksa 'Bulunamadı' yazılır."/>
+            </StackPanel>
+            <TextBlock Text="(Standart / Tam profilde okunur · kolonları tablodaki 'Kolonlar' menüsünden gizleyebilirsiniz)" Foreground="{DynamicResource MutedFg}" VerticalAlignment="Center" Margin="12,0,0,4"/>
         </WrapPanel>
         <local:ResultGrid View="{Binding Results}"/>
     </DockPanel>

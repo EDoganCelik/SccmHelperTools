@@ -234,6 +234,8 @@ namespace SccmTool.App
         }
 
         public bool HasColumn(string key) { return Columns.Any(c => c.Key == key); }
+        /// <summary>Kolon bu ekranda var ve kullanıcı "Kolonlar" menüsünden gizlememiş.</summary>
+        public bool IsColumnShown(string key) { return Columns.Any(c => c.Key == key && c.IsVisible && !c.Hidden); }
 
         public void Recompute(ResultRow row) { row.State = StateFunc(row); MarkDirty(true); }
 

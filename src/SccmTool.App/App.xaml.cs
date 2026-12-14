@@ -23,15 +23,20 @@ namespace SccmTool.App
             FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag)));
             DispatcherUnhandledException += (s, a) =>
             {
-                Ui.Error("Beklenmeyen hata: " + a.Exception.Message + "\n\n" + a.Exception.GetType().Name);
+                DiagLog.Write("Arayüzde yakalanmamış hata", a.Exception);
+                Ui.Error("Beklenmeyen hata: " + a.Exception.Message + "\n\n" + a.Exception.GetType().Name +
+                         "\n\nAyrıntı tanılama günlüğüne yazıldı:\n" + DiagLog.FileFor(DateTime.Now));
                 a.Handled = true;
             };
-            TaskScheduler.UnobservedTaskException += (s, a) => a.SetObserved();
+            TaskScheduler.UnobservedTaskException += (s, a) => { DiagLog.Write("Gözlenmemiş görev hatası", a.Exception); a.SetObserved(); };
+            // Arka plan iş parçacığında yakalanmamış hata uygulamayı kapatır: en azından nedeni günlüğe kalsın
+            AppDomain.CurrentDomain.UnhandledException += (s, a) => DiagLog.Write("Yakalanmamış hata (uygulama kapanıyor: " + a.IsTerminating + ")", a.ExceptionObject as Exception);
 
             // Simgeler: Windows'un kendi simge yazi tipi (Win11: Segoe Fluent Icons, Win10: Segoe MDL2 Assets)
             if (Fonts.SystemFontFamilies.Any(f => f.Source == "Segoe Fluent Icons")) Resources["IconFont"] = new FontFamily("Segoe Fluent Icons");
 
             var host = AppHost.Init();
+            host.Jobs.CallbackError += (title, ex) => host.Status("Beklenmeyen hata: " + title + " — " + ex.Message + " (ayrıntı: SccmTool_Hata günlüğü)");
             ApplyTheme(host.S.Ui.Theme);
             host.Targets = new TargetsViewModel();
             var main = new MainViewModel();

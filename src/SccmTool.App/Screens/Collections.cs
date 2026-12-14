@@ -235,7 +235,7 @@ namespace SccmTool.App
             RememberOp(add ? "Koleksiyona ekle" : "Koleksiyondan cikar", t.Hosts, hs => HostOps.RunCollectionChange(add, coll, hs, "tekrar - hata alan cihazlar", Results, Module), true);
         }
 
-        /// <summary>Üyelikleri oku: SMS Provider toplu sorgusu (kayıt + direct üyelikler), yazma YOK.</summary>
+        /// <summary>Hedeflerin üyeliklerini oku: SMS Provider toplu sorgusu (kayıt + direct üyelikler), yazma YOK.</summary>
         private void ReadMembership()
         {
             if (!H.RequireConnection() || !EnsureIdle()) return;
@@ -245,14 +245,14 @@ namespace SccmTool.App
             var defs = H.S.Collections.ToList();
             var hosts = t.Hosts;
             Results.SetPending(hosts, new[] { "SCCM_Kayit", "Uye_Koleksiyonlar", "Boundary_Groups", "OS_Build" }, true);
-            Track(H.Jobs.StartSingle("Üyelikleri oku (" + hosts.Count + " cihaz)", Module,
+            Track(H.Jobs.StartSingle("Hedeflerin üyelikleri (" + hosts.Count + " cihaz)", Module,
                 ct => Tuple.Create(DeviceRepository.GetDeviceMap(site, hosts), CollectionService.GetDirectMap(site, defs.Select(d => d.Id))),
                 (snap, err, c) =>
                 {
                     if (snap != null) CheckApply.ApplySnapshot(Results, hosts, snap.Item1, snap.Item2, defs);
                     else CheckApply.ApplySnapshotError(Results, hosts, c ? Texts.Cancelled : err);
                 }));
-            RememberOp("Üyelikleri oku", hosts, hs => ReadMembership(), false);
+            RememberOp("Hedeflerin üyeliklerini oku", hosts, hs => ReadMembership(), false);
         }
 
         // ---------- yansima takibi (salt okur) ----------
@@ -302,9 +302,9 @@ namespace SccmTool.App
             if (c == null || !H.RequireConnection()) return;
             var site = H.Site;
             MembersView.Clear();
-            H.Jobs.StartSingle("Üye listesi: " + c.Short, Module, ct => CollectionService.GetMembers(site, c.Id), (list, err, cancelled) =>
+            H.Jobs.StartSingle("Koleksiyon üyeleri: " + c.Short, Module, ct => CollectionService.GetMembers(site, c.Id), (list, err, cancelled) =>
             {
-                if (list == null) { Ui.Error("Üye listesi alınamadı: " + err); return; }
+                if (list == null) { Ui.Error("Koleksiyon üyeleri alınamadı: " + err); return; }
                 _members = list; _membersFor = c.Id;
                 foreach (var m in list)
                     MembersView.Set(m.Name, new Dictionary<string, string> { { "ResourceId", m.ResourceId.ToString(CultureInfo.InvariantCulture) }, { "Uyelik", m.IsDirect ? "Direct" : "Diger (Sorgu / Include)" }, { "Istemci", m.IsClient ? "Var" : "Yok" } });
@@ -336,7 +336,7 @@ namespace SccmTool.App
             var site = H.Site;
             H.Jobs.StartSingle("Karşılaştırma: " + c.Short, Module, ct => CollectionService.GetMembers(site, c.Id), (list, err, cancelled) =>
             {
-                if (list == null) { Ui.Error("Üye listesi alınamadı: " + err); return; }
+                if (list == null) { Ui.Error("Koleksiyon üyeleri alınamadı: " + err); return; }
                 _members = list; _membersFor = c.Id;
                 run(list);
             });
@@ -380,8 +380,8 @@ namespace SccmTool.App
         {
             yield return new PaletteCommand { Text = "Koleksiyona ekle…", Screen = Title, Execute = () => Change(true) };
             yield return new PaletteCommand { Text = "Koleksiyondan çıkar…", Screen = Title, Execute = () => Change(false) };
-            yield return new PaletteCommand { Text = "Koleksiyon üye listesi", Screen = Title, Execute = LoadMembers };
-            yield return new PaletteCommand { Text = "Hedefler ↔ koleksiyon karşılaştır", Screen = Title, Execute = Compare };
+            yield return new PaletteCommand { Text = "Koleksiyonun üyelerini listele (seçili koleksiyon)", Screen = Title, Execute = LoadMembers };
+            yield return new PaletteCommand { Text = "Hedefleri koleksiyonla karşılaştır", Screen = Title, Execute = Compare };
             yield return new PaletteCommand { Text = "Son koleksiyon işlemini geri al", Screen = Title, Execute = Undo };
         }
     }
