@@ -87,6 +87,13 @@ namespace SccmTool.App
             AssetsToTargetsCommand = new RelayCommand(p => ToTargets(Picked(p)));
             AssetsToScCommand = new RelayCommand(p => { var h = Picked(p); if (h.Count > 0) H.Main.OpenSoftwareCenter(h, false); });
             CopyAssetsCommand = new RelayCommand(p => CopyRows(p));
+            CopyAssetHostsCommand = new RelayCommand(p =>
+            {
+                var h = Picked(p);
+                if (h.Count == 0) { Ui.Info("Kopyalanacak cihaz yok."); return; }
+                Ui.CopyText(string.Join("\r\n", h));
+                H.Status(h.Count + " cihaz adı panoya kopyalandı.");
+            });
             SetAssetFilterCommand = new RelayCommand(p => AssetStatusFilter = Convert.ToString(p, CultureInfo.InvariantCulture) ?? "");
 
             LoadSugsCommand = new RelayCommand(() => LoadSugs(null), idle);
@@ -139,6 +146,7 @@ namespace SccmTool.App
             SelectedSummary = null;
             Summaries.Clear();
             Assets.Clear();
+            _assetsNoSuccess = false;
             RefreshAssetView();
             AssetInfo = "";
             MonitorInfo = QueryHint;
@@ -224,7 +232,15 @@ namespace SccmTool.App
         /// <summary>true: cihaz araması sonucu (Dağıtım / Tür kolonları dolu).</summary>
         public bool DeviceMode { get { return _deviceMode; } private set { SetProperty(ref _deviceMode, value); } }
 
-        public string CountOk { get { return "Başarılı: " + Assets.Count(a => a.Status == 1); } }
+        public string CountOk { get { return _assetsNoSuccess ? "Başarılı: getirilmedi" : "Başarılı: " + Assets.Count(a => a.Status == 1); } }
+
+        private bool _includeSuccess;
+        private bool _assetsNoSuccess;
+        /// <summary>
+        /// false (varsayılan): başarılı cihazlar SMS Provider'da süzülür, yalnız hata / devam eden / bilinmeyen / gereksinim karşılanmayan gelir.
+        /// Binlerce başarılı cihazı olan dağıtımlarda sorgu süresini ciddi kısaltır.
+        /// </summary>
+        public bool IncludeSuccess { get { return _includeSuccess; } set { SetProperty(ref _includeSuccess, value); } }
         public string CountProgress { get { return "Devam: " + Assets.Count(a => a.Status == 2); } }
         public string CountError { get { return "Hata: " + Assets.Count(a => a.Status == 5); } }
         public string CountUnknown { get { return "Bilinmiyor: " + Assets.Count(a => a.Status == 4 || a.Status == 0); } }
@@ -236,6 +252,7 @@ namespace SccmTool.App
         public ICommand AssetsToTargetsCommand { get; private set; }
         public ICommand AssetsToScCommand { get; private set; }
         public ICommand CopyAssetsCommand { get; private set; }
+        public ICommand CopyAssetHostsCommand { get; private set; }
         public ICommand SetAssetFilterCommand { get; private set; }
 
         private void RefreshSummaryView()
@@ -309,13 +326,16 @@ namespace SccmTool.App
             var d = _selSummary;
             if (d == null || !d.CanDrill || !H.RequireConnection() || IsBusy) return;
             var site = H.Site;
-            AssetInfo = d.Name + " → " + d.CollectionName + ": cihaz durumları okunuyor...";
-            Track(H.Jobs.StartSingle("Dağıtım cihaz durumu: " + d.Name, Module, ct => DeploymentMonitorService.GetAssets(site, d), (list, err, cancelled) =>
+            bool withOk = _includeSuccess;
+            AssetInfo = d.Name + " → " + d.CollectionName + ": cihaz durumları okunuyor" + (withOk ? " (başarılılar dahil)..." : " (başarılılar hariç)...");
+            Track(H.Jobs.StartSingle("Dağıtım cihaz durumu: " + d.Name, Module, ct => DeploymentMonitorService.GetAssets(site, d, withOk), (list, err, cancelled) =>
             {
                 if (list == null) { AssetInfo = cancelled ? Texts.Cancelled : "Okunamadı: " + err; return; }
                 DeviceMode = false;
+                _assetsNoSuccess = !withOk;
                 FillAssets(list);
-                AssetInfo = d.TypeText + ": " + d.Name + " → " + d.CollectionName + "  ·  " + list.Count + " cihaz";
+                AssetInfo = d.TypeText + ": " + d.Name + " → " + d.CollectionName + "  ·  " + list.Count + " cihaz" +
+                            (withOk ? "" : "  ·  başarılı " + d.Success.ToString("N0", CultureInfo.CurrentCulture) + " cihaz getirilmedi (görmek için 'Başarılıları da getir' işaretleyip yeniden getirin)");
             }));
         }
 
@@ -335,6 +355,7 @@ namespace SccmTool.App
             {
                 if (res == null) { AssetInfo = cancelled ? Texts.Cancelled : "Okunamadı: " + err; return; }
                 DeviceMode = true;
+                _assetsNoSuccess = false;   // tek cihaz: tüm durumlar gelir
                 FillAssets(res.Item1);
                 AssetInfo = dev + ": " + res.Item1.Count + " dağıtım kaydı" + (res.Item2.Count > 0 ? "  ·  " + string.Join(" | ", res.Item2) : "") +
                             (sums.Count == 0 ? "  ·  (dağıtım adları için önce özetleri yenileyin)" : "");

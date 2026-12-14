@@ -170,18 +170,42 @@ namespace SccmTool.Core
         /// <summary>WQL LIKE joker karakterleri (%, _, [) metin olarak aranır.</summary>
         private static string LikeEscape(string s) { return s.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]"); }
 
-        /// <summary>Seçili dağıtımın cihaz bazlı durumu.</summary>
-        public static List<DeploymentAssetRow> GetAssets(SmsSite site, DeploymentSummaryRow d)
+        /// <summary>
+        /// Seçili dağıtımın cihaz bazlı durumu. includeSuccess=false: başarılı cihazlar SMS Provider tarafında süzülür
+        /// (WHERE ... AND StatusType &lt;&gt; 1) — binlerce başarılı cihazlı dağıtımda sorgu ve aktarım çok kısalır.
+        /// </summary>
+        public static List<DeploymentAssetRow> GetAssets(SmsSite site, DeploymentSummaryRow d, bool includeSuccess = true)
         {
             var scope = site.Scope();
+            List<DeploymentAssetRow> rows;
             switch (d.FeatureType)
             {
-                case 1: return AppAssets(site, scope, "AssignmentID = " + d.AssignmentId.ToString(CultureInfo.InvariantCulture), d.AssignmentId);
-                case 5: return SumAssets(site, scope, "AssignmentID = " + d.AssignmentId.ToString(CultureInfo.InvariantCulture));
+                case 1: rows = AppAssets(site, scope, "AssignmentID = " + d.AssignmentId.ToString(CultureInfo.InvariantCulture), d.AssignmentId, includeSuccess); break;
+                case 5: rows = SumAssets(site, scope, "AssignmentID = " + d.AssignmentId.ToString(CultureInfo.InvariantCulture), includeSuccess); break;
                 case 2:
-                case 7: return ClassicAssets(site, scope, d.DeploymentId, null);
+                case 7: rows = ClassicAssets(site, scope, d.DeploymentId, null, includeSuccess); break;
                 default:
                     throw new NotSupportedException(d.TypeText + " dağıtımları için cihaz ayrıntısı bu ekranda desteklenmiyor (yalnız özet sayıları).");
+            }
+            // sunucu süzmesi bir sürümde desteklenmediyse (yedek sorgu) aynı kural burada da uygulanır
+            if (!includeSuccess) rows.RemoveAll(r => r.Status == 1);
+            return rows;
+        }
+
+        /// <summary>
+        /// Süzgeçli sorgu: önce "WHERE (where) AND exclude"; sınıf bu alanı / sorguyu desteklemezse (InvalidQuery / InvalidProperty)
+        /// süzgeçsiz sorguya düşer (satırlar sonra GetAssets'te süzülür). exclude null: süzgeç yok.
+        /// </summary>
+        private static List<ManagementObject> QueryExcluding(SmsSite site, ManagementScope scope, string cls, string where, string exclude)
+        {
+            string sql = "SELECT * FROM " + cls + " WHERE ";
+            if (exclude == null) return site.Query(scope, sql + where);
+            try { return site.Query(scope, sql + "(" + where + ") AND " + exclude); }
+            catch (ManagementException ex)
+            {
+                if (ex.ErrorCode != ManagementStatus.InvalidQuery && ex.ErrorCode != ManagementStatus.InvalidProperty &&
+                    ex.ErrorCode != ManagementStatus.NotSupported && ex.ErrorCode != ManagementStatus.InvalidParameter) throw;
+                return site.Query(scope, sql + where);
             }
         }
 
@@ -250,9 +274,9 @@ namespace SccmTool.Core
 
         // ---------- Uygulama ----------
 
-        private static List<DeploymentAssetRow> AppAssets(SmsSite site, ManagementScope scope, string where, uint assignmentId)
+        private static List<DeploymentAssetRow> AppAssets(SmsSite site, ManagementScope scope, string where, uint assignmentId, bool includeSuccess)
         {
-            var rows = AppAssetsRaw(site, scope, where).Select(t => t.Item1).ToList();
+            var rows = AppAssetsRaw(site, scope, where, includeSuccess ? null : "AppStatusType <> 1").Select(t => t.Item1).ToList();
             // hata kodları ayrı sınıfta: yalnız hatalı satır varsa sorgulanır
             if (rows.Any(r => r.Status == 5))
             {
@@ -272,10 +296,10 @@ namespace SccmTool.Core
             return rows;
         }
 
-        private static List<Tuple<DeploymentAssetRow, uint>> AppAssetsRaw(SmsSite site, ManagementScope scope, string where)
+        private static List<Tuple<DeploymentAssetRow, uint>> AppAssetsRaw(SmsSite site, ManagementScope scope, string where, string exclude = null)
         {
             var list = new List<Tuple<DeploymentAssetRow, uint>>();
-            foreach (var o in site.Query(scope, "SELECT * FROM SMS_AppDeploymentAssetDetails WHERE " + where))
+            foreach (var o in QueryExcluding(site, scope, "SMS_AppDeploymentAssetDetails", where, exclude))
             {
                 int st = WmiExt.ToInt(o.Prop("AppStatusType"));
                 if (st == 0) st = WmiExt.ToInt(o.Prop("StatusType"));
@@ -299,9 +323,9 @@ namespace SccmTool.Core
 
         // ---------- Güncelleme (SUM) ----------
 
-        private static List<DeploymentAssetRow> SumAssets(SmsSite site, ManagementScope scope, string where)
+        private static List<DeploymentAssetRow> SumAssets(SmsSite site, ManagementScope scope, string where, bool includeSuccess)
         {
-            return site.Query(scope, "SELECT * FROM SMS_SUMDeploymentAssetDetails WHERE " + where).Select(SumRow).ToList();
+            return QueryExcluding(site, scope, "SMS_SUMDeploymentAssetDetails", where, includeSuccess ? null : "StatusType <> 1").Select(SumRow).ToList();
         }
 
         private static DeploymentAssetRow SumRow(ManagementObject o)
@@ -322,13 +346,13 @@ namespace SccmTool.Core
         // ---------- Paket / TS (klasik) ----------
 
         /// <summary>deploymentId ya da deviceName ile. Önce SMS_ClassicDeploymentAssetDetails; sınıf yoksa / hata verirse SMS_ClientAdvertisementStatus.</summary>
-        private static List<DeploymentAssetRow> ClassicAssets(SmsSite site, ManagementScope scope, string deploymentId, string deviceName)
+        private static List<DeploymentAssetRow> ClassicAssets(SmsSite site, ManagementScope scope, string deploymentId, string deviceName, bool includeSuccess = true)
         {
             var list = new List<DeploymentAssetRow>();
             try
             {
                 string where = deploymentId != null ? "DeploymentID = '" + Wql.Escape(deploymentId) + "'" : "DeviceName = '" + Wql.Escape(deviceName) + "'";
-                foreach (var o in site.Query(scope, "SELECT * FROM SMS_ClassicDeploymentAssetDetails WHERE " + where))
+                foreach (var o in QueryExcluding(site, scope, "SMS_ClassicDeploymentAssetDetails", where, includeSuccess ? null : "StatusType <> 1"))
                 {
                     list.Add(new DeploymentAssetRow
                     {
@@ -356,7 +380,7 @@ namespace SccmTool.Core
                 if (sys.Count == 0) return list;
                 where2 = Wql.OrClause(sys.Select(s => (uint)(WmiExt.ToLong(s.Prop("ResourceId")) ?? 0)).Where(x => x != 0).Distinct(), "ResourceID");
             }
-            var raw = site.Query(scope, "SELECT * FROM SMS_ClientAdvertisementStatus WHERE " + where2);
+            var raw = QueryExcluding(site, scope, "SMS_ClientAdvertisementStatus", where2, includeSuccess ? null : "LastStateName <> 'Succeeded'");
             var ids = raw.Select(o => (uint)(WmiExt.ToLong(o.Prop("ResourceID")) ?? 0)).Where(x => x != 0).Distinct().ToList();
             var names = new Dictionary<uint, string>();
             foreach (var part in Wql.Chunk(ids, 100))

@@ -121,6 +121,8 @@
                     <DockPanel Grid.Row="4" Margin="0,2,0,4">
                         <Button DockPanel.Dock="Left" Content="Cihaz durumunu getir" Command="{Binding LoadAssetsCommand}" Style="{DynamicResource PrimaryButton}" Margin="0,0,10,0"
                                 ToolTip="Seçili dağıtımın cihaz bazlı durumu (uygulama, güncelleme grubu, paket, Task Sequence). Satıra çift tıklamak da aynı işi yapar."/>
+                        <CheckBox DockPanel.Dock="Left" Content="Başarılıları da getir" IsChecked="{Binding IncludeSuccess}" VerticalAlignment="Center" Margin="0,0,14,0"
+                                  ToolTip="İşaretsiz (varsayılan): başarılı cihazlar SMS Provider tarafında süzülür; yalnız hata, devam eden, bilinmeyen ve gereksinim karşılanmayan cihazlar gelir. Çok cihazlı dağıtımlarda çok daha hızlıdır. İşaretleyip 'Cihaz durumunu getir' derseniz başarılılar da gelir."/>
                         <TextBlock Text="{Binding SelectedTitle}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
                     <DockPanel Grid.Row="5" Margin="0,0,0,4">
@@ -146,6 +148,24 @@
                     </DockPanel>
 
                     <DataGrid x:Name="assetGrid" Grid.Row="6" ItemsSource="{Binding AssetsView}" Style="{StaticResource DpGrid}">
+                        <DataGrid.ContextMenu>
+                            <!-- ContextMenu görsel ağacın dışında: komut ve seçim PlacementTarget (assetGrid) üzerinden bağlanır -->
+                            <ContextMenu>
+                                <MenuItem Header="Hedeflere ekle"
+                                          Command="{Binding PlacementTarget.DataContext.AssetsToTargetsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItems, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <MenuItem Header="Uzak Yazılım Merkezi'nde aç"
+                                          Command="{Binding PlacementTarget.DataContext.AssetsToScCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItems, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <Separator/>
+                                <MenuItem Header="Cihaz adlarını kopyala"
+                                          Command="{Binding PlacementTarget.DataContext.CopyAssetHostsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItems, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <MenuItem Header="Satırları kopyala (Excel'e yapıştırılabilir)"
+                                          Command="{Binding PlacementTarget.DataContext.CopyAssetsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItems, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Cihaz" Binding="{Binding Device}" Width="150" FontWeight="SemiBold"/>
                             <DataGridTextColumn Header="Durum" Binding="{Binding StatusText}" SortMemberPath="Status" Width="150"/>
