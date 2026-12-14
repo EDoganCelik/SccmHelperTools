@@ -226,11 +226,23 @@ namespace SccmTool.Core
 
         // ---------- Task Sequence / Paketler ----------
 
+        /// <summary>
+        /// Paket / TS listesi iki kaynaktan birleştirilir:
+        ///  1) ClientSDK CCM_Program (Yazılım Merkezi'nin gösterdiği liste). Bu sağlayıcı oturum açmış kullanıcı
+        ///     bağlamında çalışır: cihazda oturum YOKSA hata verir ya da boş döner.
+        ///  2) İstemci politikası (root\ccm\Policy\Machine\ActualConfig) — Right Click Tools'un kullandığı kaynak;
+        ///     kullanıcı oturumu gerektirmez.
+        /// Eskiden 1) hata verince tüm liste hataya düşüyor, 2) hiç okunmuyordu: oturum yokken TS'ler görünmüyordu.
+        /// Artık 1) okunamazsa 2) ile devam edilir; ikisi de okunamazsa hata verilir.
+        /// </summary>
         public static ScProgramList ListPrograms(string host)
         {
-            var sc = WmiConnector.Connect(host, Sdk);
             var list = new ScProgramList();
-            foreach (var o in WmiConnector.Query(sc, "SELECT * FROM CCM_Program", TimeSpan.FromSeconds(90)))
+            string sdkError = null;
+            List<ManagementObject> sdkRows;
+            try { sdkRows = WmiConnector.Query(WmiConnector.Connect(host, Sdk), "SELECT * FROM CCM_Program", TimeSpan.FromSeconds(90)); }
+            catch (Exception ex) { sdkRows = new List<ManagementObject>(); sdkError = WmiErrorClassifier.Classify(ex).Text; }
+            foreach (var o in sdkRows)
             {
                 long err = WmiExt.ToLong(o.Prop("ErrorCode")) ?? 0;
                 var p = new ScProgram
@@ -249,8 +261,15 @@ namespace SccmTool.Core
                 list.Add(p);
             }
             int sdkCount = list.Count;
-            string polDiag = AddPolicyPrograms(host, list);
-            var sorted = new ScProgramList { Diag = "Yazılım Merkezi listesi " + sdkCount + (polDiag.Length > 0 ? " · " + polDiag : "") };
+            bool policyOk;
+            // SDK okunamadıysa ya da hiç kayıt dönmediyse (oturum yok) politika kayıtları "Yazılım Merkezi'nde yok" diye işaretlenmez
+            string polDiag = AddPolicyPrograms(host, list, sdkError == null && sdkCount > 0, out policyOk);
+            if (sdkError != null && !policyOk)
+                throw new InvalidOperationException("Yazılım Merkezi listesi okunamadı (" + sdkError + ") ve istemci politikası da okunamadı (" + polDiag + ")");
+            string sdkDiag = sdkError != null ? "Yazılım Merkezi listesi okunamadı (cihazda oturum yok olabilir: " + sdkError + ")"
+                           : sdkCount == 0 ? "Yazılım Merkezi listesi boş (cihazda oturum yok olabilir)"
+                           : "Yazılım Merkezi listesi " + sdkCount;
+            var sorted = new ScProgramList { Diag = sdkDiag + (polDiag.Length > 0 ? " · " + polDiag : "") };
             sorted.AddRange(list.OrderByDescending(x => x.IsTaskSequence).ThenBy(x => x.PolicyOnly).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase));
             return sorted;
         }
@@ -264,8 +283,9 @@ namespace SccmTool.Core
         /// CCM_SoftwareDistribution ve alt sınıfı CCM_TaskSequence) okunup "PolicyOnly" olarak eklenir.
         /// Hata olursa liste bozulmaz; özet metnine yazılır.
         /// </summary>
-        private static string AddPolicyPrograms(string host, List<ScProgram> list)
+        private static string AddPolicyPrograms(string host, List<ScProgram> list, bool sdkListed, out bool machineOk)
         {
+            machineOk = false;
             var seen = new HashSet<string>(list.Select(x => x.PackageId + "|" + x.ProgramId), StringComparer.OrdinalIgnoreCase);
             var notes = new List<string>();
 
@@ -310,8 +330,11 @@ namespace SccmTool.Core
                             PolicyOnly = true, Kind = "warn",
                             StatusText = "Yazılım Merkezi listesinde yok, yalnız istemci politikasında" + (hints.Count > 0 ? " (" + string.Join(", ", hints) + ")" : "")
                         };
+                        if (!sdkListed)
+                            p.StatusText = "İstemci politikasından (Yazılım Merkezi listesi bu cihazda okunamadı)" + (hints.Count > 0 ? " (" + string.Join(", ", hints) + ")" : "");
                         list.Add(p); added++;
                     }
+                    if (machine) machineOk = true;
                     notes.Add((machine ? "makine politikası +" : "kullanıcı politikası (" + src + ") +") + added);
                 }
                 catch (Exception ex)
