@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCCM nasıl çalışır? Stajyer için başlangıç rehberi</title>
+<style>
+/* Bu sayfa internetsiz çalışır: harici yazı tipi, görsel ya da kod yüklemez. */
+:root{
+  --paper:#F1F3F2;
+  --surface:#FFFFFF;
+  --ink:#16202A;
+  --muted:#55606E;
+  --rule:#D2D8DD;
+  --soft:#E6EAEC;
+
+  --c1:#5146C7; /* indigo */
+  --c2:#0F8B7F; /* teal */
+  --c3:#A8740A; /* hardal */
+  --c4:#1F6FD1; /* mavi */
+  --c5:#B0285C; /* ahududu */
+  --c6:#3E4A59; /* arduvaz */
+  --c7:#3D8B37; /* yeşil */
+
+  --ps:#012456; --ps-ink:#EEF2F7; --ps-comment:#8DB4E2;
+
+  --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --cond:"Bahnschrift","Segoe UI Semibold","Arial Narrow",var(--sans);
+  --mono:"Cascadia Mono",Consolas,"Courier New",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --paper:#141A20; --surface:#1B232B; --ink:#E7ECF0; --muted:#A3AEBA; --rule:#2F3A45; --soft:#222C36;
+    --c1:#8E86F0; --c2:#3CC2B3; --c3:#E0A93A; --c4:#5C9CF0; --c5:#E2638F; --c6:#9AA8B8; --c7:#6CC264;
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:24px}
+@media (prefers-reduced-motion: no-preference){ html{scroll-behavior:smooth} }
+body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans); font-size:17px; line-height:1.62; -webkit-font-smoothing:antialiased}
+a{color:inherit; text-decoration-thickness:1px; text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--c4); outline-offset:2px; border-radius:2px}
+code,.mono{font-family:var(--mono); font-size:.86em}
+p code, li code, td code, dd code{background:var(--soft); padding:.08em .35em; border-radius:3px; word-break:break-word}
+h1,h2,h3,h4{font-family:var(--cond); font-stretch:87.5%; line-height:1.12; margin:0}
+h2{font-size:2.1rem; font-weight:600; letter-spacing:-.005em; margin:0 0 .6rem}
+h3{font-size:1.42rem; font-weight:600; margin:2.1rem 0 .5rem}
+h4{font-size:1.08rem; font-weight:600; margin:1.4rem 0 .3rem}
+p{margin:.55rem 0 .9rem}
+ul,ol{padding-left:1.25rem; margin:.4rem 0 1rem}
+li{margin:.25rem 0}
+.small{font-size:.875rem}
+.muted{color:var(--muted)}
+
+/* ---------- Başlık ---------- */
+.masthead{background:var(--surface); border-bottom:1px solid var(--rule); padding:52px clamp(20px,5vw,64px) 36px}
+.mast-grid{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,560px); gap:40px; align-items:center; max-width:1240px; margin:0 auto}
+.masthead h1{font-size:clamp(2.7rem,6.6vw,4.8rem); font-weight:700; letter-spacing:-.02em; line-height:.98; margin-bottom:20px; max-width:12ch}
+.masthead .lead{font-size:1.16rem; max-width:56ch; margin:0 0 10px}
+.masthead .meta{color:var(--muted); font-size:.92rem; margin:12px 0 0; max-width:60ch}
+.loop{width:100%; height:auto; display:block}
+.loop text{font-family:var(--sans); fill:var(--ink)}
+.loop .lt{font-family:var(--cond); font-stretch:87.5%; font-weight:600; font-size:19px}
+.loop .ls{font-size:13px; fill:var(--muted)}
+.loop .center1{font-family:var(--cond); font-stretch:87.5%; font-weight:700; font-size:22px}
+.loop .center2{font-size:13px; fill:var(--muted)}
+.loop .num{font-family:var(--cond); font-weight:700; font-size:16px; fill:#fff}
+@media (max-width:980px){ .mast-grid{grid-template-columns:1fr} }
+
+/* ---------- Yerleşim ---------- */
+.layout{display:grid; grid-template-columns:240px minmax(0,1fr); gap:56px; max-width:1240px; margin:0 auto; padding:48px clamp(20px,4vw,48px) 96px}
+nav.toc{position:sticky; top:24px; align-self:start; max-height:calc(100vh - 48px); overflow:auto; font-size:.92rem}
+nav.toc p{font-family:var(--cond); font-stretch:87.5%; font-weight:600; font-size:1.08rem; margin:0 0 8px}
+nav.toc ol{list-style:none; padding:0; margin:0}
+nav.toc li{margin:0}
+nav.toc a{display:block; padding:5px 10px; border-left:3px solid transparent; text-decoration:none; color:var(--muted)}
+nav.toc a:hover{color:var(--ink)}
+nav.toc a.active{color:var(--ink); border-left-color:var(--ink); font-weight:500}
+nav.toc .part{margin-top:12px; padding:0 10px; font-size:.78rem; color:var(--muted)}
+main{max-width:860px; min-width:0}
+main > section{margin-bottom:76px}
+main > section > p, main > section > ul, main > section > ol{max-width:72ch}
+@media (max-width:980px){
+  .layout{grid-template-columns:1fr; gap:24px}
+  nav.toc{position:static; max-height:none; border:1px solid var(--rule); background:var(--surface); padding:14px; border-radius:6px}
+}
+
+/* ---------- Bölüm başlığı üstündeki kısım etiketi ---------- */
+.partmark{display:flex; align-items:center; gap:12px; margin:0 0 6px; color:var(--muted); font-size:.92rem}
+.partmark::before{content:""; width:28px; height:6px; border-radius:3px; background:var(--c, var(--ink))}
+
+/* ---------- Tablolar ---------- */
+.tbl-wrap{overflow-x:auto; margin:1rem 0 1.4rem; border:1px solid var(--rule); border-radius:6px; background:var(--surface)}
+table{border-collapse:collapse; width:100%; font-size:.93rem; line-height:1.45}
+th,td{text-align:left; vertical-align:top; padding:9px 12px; border-bottom:1px solid var(--rule)}
+th{font-weight:600; background:var(--soft)}
+tr:last-child td{border-bottom:none}
+td.code{font-family:var(--mono); font-size:.82rem}
+
+/* ---------- Kutular ---------- */
+.note,.warn,.key{border-left:5px solid var(--c4); background:var(--surface); padding:12px 16px; margin:1.1rem 0; border-radius:0 6px 6px 0; max-width:72ch}
+.warn{border-left-color:#C9302C}
+.key{border-left-color:var(--ink)}
+.note p,.warn p,.key p{margin:.3rem 0}
+
+/* ---------- Benzetme ızgarası ---------- */
+.analogy{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:1px; background:var(--rule); border:1px solid var(--rule); border-radius:6px; overflow:hidden; margin:1rem 0 1.4rem}
+.analogy div{background:var(--surface); padding:12px 14px}
+.analogy b{display:block; font-family:var(--cond); font-stretch:87.5%; font-size:1.08rem; font-weight:600}
+.analogy span{display:block; font-size:.9rem; color:var(--muted)}
+.analogy em{font-style:normal; font-family:var(--mono); font-size:.8rem; color:var(--c4)}
+
+/* ---------- Fikir kartları (ortak iskelet) ---------- */
+.ideas{counter-reset:idea; list-style:none; padding:0; margin:1rem 0}
+.ideas > li{position:relative; padding:14px 0 14px 54px; border-top:1px solid var(--rule); margin:0; max-width:76ch}
+.ideas > li::before{counter-increment:idea; content:counter(idea); position:absolute; left:0; top:14px; width:36px; height:36px; border-radius:50%; background:var(--ink); color:var(--paper); display:grid; place-items:center; font-family:var(--cond); font-weight:700}
+.ideas h4{margin:4px 0 4px}
+.ideas p{margin:.2rem 0 .5rem}
+.ideas .ex{font-size:.92rem; color:var(--muted)}
+
+/* ---------- Mimari diyagram ---------- */
+.arch{background:var(--surface); border:1px solid var(--rule); border-radius:8px; padding:14px; margin:1rem 0 1.4rem}
+.arch-grid{display:grid; grid-template-columns:1fr; gap:14px}
+.arch-scroll{overflow-x:auto}
+.arch svg{width:100%; min-width:720px; height:auto; display:block}
+.arch .zone{font-family:var(--sans); font-size:13px; fill:var(--muted)}
+.arch .node{cursor:pointer}
+.arch .node rect{fill:var(--surface); stroke:var(--nc); stroke-width:2.5; transition:fill .15s}
+.arch .node text{font-family:var(--sans); font-size:15px; fill:var(--ink); pointer-events:none}
+.arch .node .sub{font-size:12px; fill:var(--muted)}
+.arch .node:hover rect,.arch .node:focus rect{fill:var(--soft)}
+.arch .node:focus{outline:none}
+.arch .node:focus-visible rect{stroke-width:4}
+.arch .node.on rect{fill:var(--nc)}
+.arch .node.on text{fill:#fff}
+.arch .edge path{fill:none; stroke:var(--rule); stroke-width:2}
+.arch .edge.hot path{stroke:var(--ink); stroke-width:2.5}
+.arch .edge .lbl{display:none}
+.arch .edge.hot .lbl{display:inline}
+.arch .lbl rect{fill:var(--paper); stroke:var(--ink); stroke-width:1}
+.arch .lbl text{font-family:var(--mono); font-size:11.5px; fill:var(--ink)}
+.arch.dimmed .node:not(.on):not(.near){opacity:.38}
+.info{border-left:5px solid var(--nc, var(--ink)); padding:4px 0 4px 14px}
+.info h4{margin:0 0 4px; font-size:1.3rem; color:var(--ink)}
+.info .role{font-size:.86rem; color:var(--muted); margin:0 0 8px}
+.info dl{margin:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px 24px}
+.info dl > div{margin-top:6px}
+@media (max-width:700px){ .info dl{grid-template-columns:1fr} }
+.info dt{font-weight:600; font-size:.88rem}
+.info dd{margin:0; font-size:.94rem}
+.arch-help{font-size:.86rem; color:var(--muted); margin:8px 2px 0}
+
+/* ---------- Metro hattı (uygulama yolculuğu), dikey ---------- */
+.metro{list-style:none; margin:1.4rem 0 1rem; padding:0; max-width:72ch}
+.metro li{position:relative; margin:0}
+.metro li::before{content:""; position:absolute; top:0; bottom:0; left:19px; width:8px; background:var(--c)}
+.metro li:first-child::before{top:23px}
+.metro li:last-child::before{bottom:calc(100% - 23px)}
+.metro .st{display:flex; align-items:flex-start; gap:16px; padding:0 0 18px}
+.metro .dot{position:relative; z-index:1; flex:none; width:46px; height:46px; border-radius:50%; background:var(--surface); border:7px solid var(--c); display:grid; place-items:center; font-family:var(--cond); font-weight:700}
+.metro .txt{padding-top:2px}
+.metro .name{display:block; font-family:var(--cond); font-stretch:87.5%; font-weight:600; font-size:1.16rem; line-height:1.2}
+.metro .where{display:block; font-size:.92rem; color:var(--muted); margin-top:2px; line-height:1.4}
+.metro .logs{display:block; margin-top:4px; font-family:var(--mono); font-size:.78rem; color:var(--c); line-height:1.5}
+
+/* ---------- Koleksiyon formülü ---------- */
+.formula{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:1rem 0 .6rem; font-size:.95rem}
+.chip{display:inline-block; padding:6px 12px; border-radius:999px; border:2px solid var(--c); background:var(--surface); font-weight:500}
+.chip.fill{background:var(--c); color:#fff}
+.op{font-family:var(--cond); font-weight:700; font-size:1.3rem; color:var(--muted)}
+
+/* ---------- Gün çizelgesi ---------- */
+.day{background:var(--surface); border:1px solid var(--rule); border-radius:8px; padding:16px 16px 12px; margin:1rem 0 1.4rem}
+.day .bar{position:relative; height:46px; margin:8px 0 4px; border-bottom:2px solid var(--ink)}
+.day .tick{position:absolute; bottom:0; width:2px; height:16px; background:var(--c4)}
+.day .eval{position:absolute; bottom:0; width:12px; height:30px; margin-left:-6px; border-radius:3px; background:var(--c7)}
+.day .scale{display:flex; justify-content:space-between; font-size:.78rem; color:var(--muted)}
+.day .legend{display:flex; flex-wrap:wrap; gap:16px; font-size:.86rem; margin-top:10px}
+.day .legend span::before{content:""; display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; border-radius:2px; background:var(--lc)}
+.weekly{display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; margin-top:12px}
+.weekly div{border:1px solid var(--rule); border-radius:6px; padding:8px 10px; font-size:.88rem}
+.weekly b{display:block; font-size:.95rem}
+
+/* ---------- Konsol çalışma alanları ---------- */
+.ws{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:1rem 0}
+@media (max-width:700px){ .ws{grid-template-columns:1fr} }
+.ws > div{background:var(--surface); border:1px solid var(--rule); border-top:6px solid var(--c); border-radius:6px; padding:12px 16px}
+.ws h4{margin:2px 0 6px; font-size:1.2rem}
+.ws p{margin:.2rem 0 .5rem; font-size:.94rem}
+.ws ul{font-size:.9rem; margin:.2rem 0 .2rem}
+
+/* ---------- PowerShell blokları ---------- */
+.ps{position:relative; background:var(--ps); color:var(--ps-ink); border-radius:6px; margin:.8rem 0 1.2rem}
+.ps pre{margin:0; padding:16px 18px; overflow-x:auto; font-family:var(--mono); font-size:.82rem; line-height:1.55}
+.ps .c{color:var(--ps-comment)}
+.ps .lbl{display:block; font-size:.78rem; color:#B9CCE6; padding:8px 18px 0}
+.copy{position:absolute; top:8px; right:8px; font:500 .78rem var(--sans); color:#fff; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.28); border-radius:4px; padding:4px 10px; cursor:pointer}
+.copy:hover{background:rgba(255,255,255,.22)}
+
+/* ---------- Sözlük ---------- */
+.gl-tools{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:.6rem 0 1rem}
+.gl-tools input{font:inherit; font-size:.95rem; padding:8px 12px; border:1px solid var(--rule); border-radius:5px; background:var(--surface); color:var(--ink); min-width:min(100%,320px)}
+#glcount{font-size:.88rem; color:var(--muted)}
+dl.gloss{margin:0; border-top:1px solid var(--rule)}
+dl.gloss > div{display:grid; grid-template-columns:220px minmax(0,1fr); gap:6px 18px; padding:10px 0; border-bottom:1px solid var(--rule)}
+dl.gloss dt{font-weight:600}
+dl.gloss dt small{display:block; font-weight:400; color:var(--muted); font-size:.82rem}
+dl.gloss dd{margin:0; font-size:.95rem}
+@media (max-width:620px){ dl.gloss > div{grid-template-columns:1fr} }
+
+/* ---------- Alıştırmalar ---------- */
+details.ex{background:var(--surface); border:1px solid var(--rule); border-radius:6px; padding:0 16px; margin:.8rem 0; max-width:76ch}
+details.ex > summary{cursor:pointer; padding:14px 0; font-weight:600; list-style:none}
+details.ex > summary::-webkit-details-marker{display:none}
+details.ex > summary::before{content:"+"; display:inline-block; width:1.2em; font-family:var(--mono)}
+details.ex[open] > summary::before{content:"−"}
+details.ex .answer{border-top:1px dashed var(--rule); padding:10px 0 14px}
+
+footer{border-top:1px solid var(--rule); padding:28px clamp(20px,4vw,48px); color:var(--muted); font-size:.88rem; max-width:1240px; margin:0 auto}
+
+@media print{
+  nav.toc,.copy,.gl-tools{display:none}
+  .layout{display:block; padding:0}
+  body{background:#fff}
+  .ps{background:#fff; color:#000; border:1px solid #999}
+  details.ex .answer{display:block}
+}
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="mast-grid">
+    <div>
+      <h1>SCCM nasıl çalışır?</h1>
+      <p class="lead">Binlerce bilgisayarı tek bir merkezden yönetmenin mantığı. Önce bütün yönetim ürünlerinin ortak fikrini, sonra ağ ve iletişimin temellerini, en sonunda da SCCM konsolunda her gün kullanacağın kavramları anlatır.</p>
+      <p class="meta">Hedef okur: SCCM'i ilk kez gören stajyer. Dayandığı kaynaklar: Microsoft Learn belgeleri (listesi en sonda). Sayfa internet bağlantısı olmadan çalışır. Son güncelleme: 14 Aralık 2026.</p>
+    </div>
+
+    <svg class="loop" viewBox="0 0 600 440" role="img" aria-labelledby="loopT loopD">
+      <title id="loopT">Yönetim döngüsü</title>
+      <desc id="loopD">Dört adımlı döngü: 1 Yaz, yönetici ne olacağını tanımlar. 2 Sor, ajan düzenli olarak işi var mı diye sorar. 3 Uygula, ajan indirir, kontrol eder ve kurar. 4 Bildir, ajan sonucu merkeze yollar. Acil durumda merkez ajanı dürtebilir.</desc>
+      <!-- yaylar -->
+      <path d="M300 80 A140 140 0 0 1 440 220" fill="none" stroke="var(--c1)" stroke-width="12" stroke-linecap="round"/>
+      <path d="M440 220 A140 140 0 0 1 300 360" fill="none" stroke="var(--c2)" stroke-width="12" stroke-linecap="round"/>
+      <path d="M300 360 A140 140 0 0 1 160 220" fill="none" stroke="var(--c4)" stroke-width="12" stroke-linecap="round"/>
+      <path d="M160 220 A140 140 0 0 1 300 80" fill="none" stroke="var(--c7)" stroke-width="12" stroke-linecap="round"/>
+      <!-- yön okları -->
+      <path d="M392 113 l14 -2 l-4 14" fill="none" stroke="var(--c1)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M402 323 l2 14 l-14 -4" fill="none" stroke="var(--c2)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M208 327 l-14 2 l4 -14" fill="none" stroke="var(--c4)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M198 117 l-2 -14 l14 4" fill="none" stroke="var(--c7)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- dürtme -->
+      <path d="M318 104 Q 380 150 412 204" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 5"/>
+      <text x="342" y="138" class="ls" text-anchor="end">acil ise</text>
+      <text x="342" y="154" class="ls" text-anchor="end">merkez dürter</text>
+      <!-- duraklar -->
+      <circle cx="300" cy="80" r="20" fill="var(--c1)"/><text x="300" y="86" class="num" text-anchor="middle">1</text>
+      <circle cx="440" cy="220" r="20" fill="var(--c2)"/><text x="440" y="226" class="num" text-anchor="middle">2</text>
+      <circle cx="300" cy="360" r="20" fill="var(--c4)"/><text x="300" y="366" class="num" text-anchor="middle">3</text>
+      <circle cx="160" cy="220" r="20" fill="var(--c7)"/><text x="160" y="226" class="num" text-anchor="middle">4</text>
+      <!-- etiketler -->
+      <text x="300" y="30" class="lt" text-anchor="middle">Yaz</text>
+      <text x="300" y="49" class="ls" text-anchor="middle">Yönetici ne olacağını tanımlar</text>
+      <text x="472" y="208" class="lt">Sor</text>
+      <text x="472" y="227" class="ls">Ajan "bana iş var mı?"</text>
+      <text x="472" y="243" class="ls">diye düzenli sorar</text>
+      <text x="300" y="404" class="lt" text-anchor="middle">Uygula</text>
+      <text x="300" y="423" class="ls" text-anchor="middle">İndirir, kontrol eder, kurar</text>
+      <text x="128" y="208" class="lt" text-anchor="end">Bildir</text>
+      <text x="128" y="227" class="ls" text-anchor="end">Sonucu ve envanteri</text>
+      <text x="128" y="243" class="ls" text-anchor="end">merkeze yollar</text>
+      <!-- merkez -->
+      <text x="300" y="216" class="center1" text-anchor="middle">Yönetim döngüsü</text>
+      <text x="300" y="238" class="center2" text-anchor="middle">SCCM, Intune ve benzerlerinin</text>
+      <text x="300" y="254" class="center2" text-anchor="middle">hepsi bu dört adımla çalışır</text>
+    </svg>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="İçindekiler">
+    <p>İçindekiler</p>
+    <ol>
+      <li><a href="#nasil">Bu sayfa nasıl okunur</a></li>
+      <li class="part">Kısım 1: Ortak fikir</li>
+      <li><a href="#neden">Neden böyle bir ürün var?</a></li>
+      <li><a href="#iskelet">Her ürünün ortak iskeleti</a></li>
+      <li><a href="#ag">Ağ ve iletişim temelleri</a></li>
+      <li class="part">Kısım 2: SCCM'in parçaları</li>
+      <li><a href="#mimari">Kim kiminle konuşur?</a></li>
+      <li><a href="#istemci">İstemci (ajan) yakından</a></li>
+      <li><a href="#konsol">Konsolu tanı</a></li>
+      <li class="part">Kısım 3: Her gün kullanacakların</li>
+      <li><a href="#koleksiyon">Koleksiyonlar</a></li>
+      <li><a href="#library">Software Library</a></li>
+      <li><a href="#deployment">Deployment</a></li>
+      <li><a href="#monitoring">Monitoring</a></li>
+      <li><a href="#admin">Administration'dan bilmen gerekenler</a></li>
+      <li class="part">Kısım 4: Bağlam</li>
+      <li><a href="#intune">SCCM, Intune ve diğerleri</a></li>
+      <li><a href="#bak">Kendi makinende bak</a></li>
+      <li><a href="#sozluk">Sözlük</a></li>
+      <li><a href="#test">Kendini dene</a></li>
+      <li><a href="#kaynaklar">Kaynaklar</a></li>
+    </ol>
+  </nav>
+
+<main>
+
+<section id="nasil">
+  <h2>Bu sayfa nasıl okunur</h2>
+  <p>Bu sayfa bir ezber listesi değil. Amacı, SCCM'i ya da benzer bir ürünü gördüğünde "bu parça ne işe yarıyor, kimle konuşuyor?" sorusunu kendi başına cevaplayabilmen.</p>
+  <ul>
+    <li><strong>Kısım 1</strong> ürün bağımsızdır. SCCM, Intune ya da başka bir yönetim aracı fark etmez, burada anlatılanlar hepsinde geçerlidir.</li>
+    <li><strong>Kısım 2</strong> SCCM'in sunucularını, ajanını ve konsolunu tanıtır.</li>
+    <li><strong>Kısım 3</strong> konsolda her gün dokunacağın kavramları anlatır: koleksiyon, uygulama, paket, deployment ve izleme.</li>
+    <li><strong>Kısım 4</strong> SCCM'i Intune ile karşılaştırır. Bir de sözlük ve kendini deneyebileceğin sorular içerir.</li>
+  </ul>
+  <div class="note"><p><strong>İlgili rehber:</strong> Güncellemelerin neden kurulmadığını adım adım anlatan <a href="howto.html">güncelleme sorun giderme rehberi</a> ayrı bir dosyadır. İki dosya aynı klasördeyse bu bağlantı doğrudan açılır.</p></div>
+</section>
+
+<!-- ================= KISIM 1 ================= -->
+<section id="neden" style="--c:var(--c1)">
+  <p class="partmark">Kısım 1: Ortak fikir</p>
+  <h2>Neden böyle bir ürün var?</h2>
+  <p>3.000 bilgisayarlı bir şirket düşün. Yeni bir PDF okuyucu kurulması gerekiyor. Bir teknisyen her makineye tek tek gitse, makine başına 10 dakikadan 500 saat eder. Üstelik bu sürede bir kısmı kapalı olur, bir kısmı izinde olur, bazıları da başka şehirdedir.</p>
+  <p>Uç nokta yönetimi (endpoint management) ürünleri bu işi merkezden ve otomatik yapar. Hepsinin çözdüğü işler aşağı yukarı aynıdır:</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>İş</th><th>Sorduğu soru</th><th>SCCM'deki adı</th></tr></thead>
+    <tbody>
+      <tr><td>Envanter</td><td>Hangi makinede ne donanım, ne yazılım var?</td><td>Hardware / Software Inventory</td></tr>
+      <tr><td>Yazılım dağıtımı</td><td>Şu programı şu makinelere nasıl kurarım?</td><td>Application Management</td></tr>
+      <tr><td>Güncelleme yönetimi</td><td>Güvenlik yamaları hangi makinelerde eksik?</td><td>Software Updates</td></tr>
+      <tr><td>Yapılandırma ve uyumluluk</td><td>Makineler kurallarımıza uyuyor mu?</td><td>Compliance Settings</td></tr>
+      <tr><td>İşletim sistemi kurulumu</td><td>Yeni bir bilgisayara Windows'u nasıl hazır kurarım?</td><td>OS Deployment, task sequence</td></tr>
+      <tr><td>Uzaktan yardım</td><td>Kullanıcının ekranına nasıl bakarım?</td><td>Remote Control</td></tr>
+      <tr><td>Raporlama ve izleme</td><td>Ne oldu, ne olmadı, kaç makinede?</td><td>Monitoring, Reporting</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Bir ürün, birçok isim</h3>
+  <p>İnternette aynı ürün için farklı isimlerle karşılaşacaksın. Kafan karışmasın, hepsi aynı ürünün farklı dönemlerdeki adları:</p>
+  <ul>
+    <li><strong>SMS</strong> (Systems Management Server): en eski adı. Bugün bile log ve servis adlarında "SMS" geçer.</li>
+    <li><strong>SCCM</strong> (System Center Configuration Manager): 2007 ve 2012 sürümleriyle yerleşen, hâlâ en çok kullanılan ad.</li>
+    <li><strong>MEMCM / MECM</strong> (Microsoft Endpoint Configuration Manager): bir dönem kullanılan ad.</li>
+    <li><strong>ConfigMgr / Configuration Manager</strong>: Microsoft'un bugünkü belgelerinde kullandığı ad. Ürün artık Microsoft Intune ürün ailesinin bir parçası olarak anılıyor.</li>
+  </ul>
+  <p class="small muted">Bu sayfada kısa ve tanıdık olduğu için "SCCM" diyoruz.</p>
+</section>
+
+<section id="iskelet" style="--c:var(--c1)">
+  <h2>Her ürünün ortak iskeleti</h2>
+  <p>Hangi ürüne bakarsan bak, iskelet aynıdır. Bunu bir zincir market gibi düşünelim:</p>
+  <div class="analogy">
+    <div><b>Genel müdürlük</b><span>Kararlar burada alınır, işler buradan yürür.</span><em>SCCM: site sunucusu</em></div>
+    <div><b>Yönetim ekranı</b><span>Müdürlerin kullandığı arayüz.</span><em>SCCM: konsol</em></div>
+    <div><b>Arşiv</b><span>Her şeyin kaydı tutulur.</span><em>SCCM: SQL veritabanı</em></div>
+    <div><b>İlan panosu</b><span>Şubelerin talimatları okuduğu yer.</span><em>SCCM: Management Point</em></div>
+    <div><b>Bölge deposu</b><span>Malzeme şubeye en yakın depodan gelir.</span><em>SCCM: Distribution Point</em></div>
+    <div><b>Şube müdürü</b><span>Talimatları uygular, merkeze rapor verir.</span><em>SCCM: istemci (ajan)</em></div>
+    <div><b>Personel rehberi</b><span>Kim nerede çalışıyor?</span><em>Active Directory</em></div>
+  </div>
+
+  <p>Bu iskeletin içinde, ürün değişse de değişmeyen on fikir var. Bunları anlarsan yeni bir ürünü çok daha hızlı öğrenirsin.</p>
+  <ol class="ideas">
+    <li>
+      <h4>Her makinede bir ajan çalışır</h4>
+      <p>Ajan (agent), bilgisayarda sürekli çalışan küçük bir servistir. Yerel yönetici yetkisiyle program kurabilir, ayar değiştirebilir, envanter toplayabilir. Makine ağdan kopsa bile kendisine verilen işleri planlandığı saatte yapabilir.</p>
+      <p class="ex">SCCM'de bu servisin adı <code>SMS Agent Host</code> (dosyası <code>CcmExec.exe</code>). Intune'da Windows'un içinde hazır gelen MDM bileşeni bu işi görür.</p>
+    </li>
+    <li>
+      <h4>Ajan sorar, merkez cevap verir (pull)</h4>
+      <p>Merkez binlerce makineye tek tek "şunu yap" diye seslenmez. Bunun yerine her ajan belirli aralıklarla merkeze "bana yeni iş var mı?" diye sorar. Bu yönteme <em>pull</em> (çekme) ya da <em>polling</em> (yoklama) denir. Neden böyle? Makinelerin bir kısmı kapalıdır, bir kısmı güvenlik duvarının arkasındadır. Bağlantıyı ajanın başlatması hem daha güvenli hem de binlerce makineye ölçeklenebilir.</p>
+      <p class="ex">SCCM ajanı varsayılan olarak 60 dakikada bir politika sorar. Intune'da Windows cihazları yaklaşık 8 saatte bir düzenli kontrol yapar.</p>
+    </li>
+    <li>
+      <h4>Acil durumda merkez dürter (push)</h4>
+      <p>60 dakika beklemek her zaman uygun değildir. Bu yüzden ürünlerin bir de "hemen bak" diye dürtme kanalı vardır. Merkez işin kendisini göndermez, ajana "şimdi sor" der. Ajan da her zamanki gibi gelip işi alır.</p>
+      <p class="ex">SCCM'de buna client notification denir. Önce TCP 10123 portunu dener, olmazsa HTTP/HTTPS'e geçer. Intune ise bildirim servisleri üzerinden cihazı check-in yapmaya çağırır.</p>
+    </li>
+    <li>
+      <h4>Talimat ile dosya ayrı yollardan gelir</h4>
+      <p>"Adobe Reader'ı kur" talimatı birkaç kilobayttır. Kurulum dosyası ise yüzlerce megabayt olabilir. Bu yüzden talimatlar (politika) bir sunucudan, büyük dosyalar (içerik) başka bir sunucudan, mümkünse en yakın olanından gelir.</p>
+      <p class="ex">SCCM'de talimat Management Point'ten, dosya Distribution Point'ten gelir.</p>
+    </li>
+    <li>
+      <h4>Ürün "istenen durumu" bilir ve önce kontrol eder</h4>
+      <p>İyi bir yönetim aracı körü körüne kurmaz. Önce "bu zaten kurulu mu?" diye bakar. Kuruluysa bir şey yapmaz, değilse kurar. Kullanıcı programı sonradan silerse tekrar kurar. Buna istenen durum (desired state) yaklaşımı denir.</p>
+      <p class="ex">SCCM'de bu kontrolü uygulamanın <em>detection method</em> (algılama yöntemi) yapar.</p>
+    </li>
+    <li>
+      <h4>Hedefleme gruplarla yapılır</h4>
+      <p>İşler tek tek makinelere değil, gruplara verilir: "Muhasebe bilgisayarları", "Windows 11 dizüstüler" gibi.</p>
+      <p class="ex">SCCM'de bunlara koleksiyon (collection), Intune'da grup denir.</p>
+    </li>
+    <li>
+      <h4>Zamanlama kuralları vardır</h4>
+      <p>"Ne zamana kadar kurulsun?" (son tarih) ve "hangi saatlerde kurulabilir?" (bakım penceresi) gibi kurallar, kullanıcının işini bölmeden yönetim yapmayı sağlar.</p>
+      <p class="ex">SCCM'de deadline ve maintenance window.</p>
+    </li>
+    <li>
+      <h4>Ajan her şeyi raporlar</h4>
+      <p>Ajan yaptığı her işin sonucunu küçük mesajlarla merkeze bildirir. Düzenli olarak envanter gönderir ve "hâlâ buradayım" sinyali (heartbeat) verir. Konsolda gördüğün her yüzde ve her grafik bu mesajlardan hesaplanır. Yani konsol, gerçeği biraz geriden takip eder.</p>
+    </li>
+    <li>
+      <h4>Güven: ajan ile sunucu birbirini tanımalı</h4>
+      <p>Bir saldırganın sahte sunucu kurup ajanlara zararlı yazılım dağıtmasını istemeyiz. Bu yüzden iletişim şifrelenir (HTTPS), taraflar sertifika ya da kimlik belirteci (token) ile kendini kanıtlar.</p>
+      <p class="ex">SCCM'de HTTPS için PKI sertifikaları ya da "enhanced HTTP" kullanılır. Microsoft, 2103 sürümünden itibaren düz HTTP ile istemci iletişimine izin veren yapılandırmayı kullanımdan kalkmış (deprecated) saymaktadır.</p>
+    </li>
+    <li>
+      <h4>Ağ pahalıdır, en yakından indir</h4>
+      <p>Uzak ofisteki 50 makinenin aynı dosyayı merkezden indirmesi şehirlerarası hattı tıkar. Bu yüzden ürünler istemcinin nerede olduğunu bilir ve onu en yakın kaynağa yönlendirir. Ya da makinelerin dosyayı birbirleriyle paylaşmasını sağlar (eşler arası paylaşım, peer-to-peer).</p>
+      <p class="ex">SCCM'de boundary group, peer cache, BranchCache ve Delivery Optimization bu iş içindir.</p>
+    </li>
+  </ol>
+  <div class="key"><p><strong>Yeni bir ürünle karşılaştığında:</strong> Bu on fikrin o üründe neye karşılık geldiğini bul. Ajanı ne? Ne sıklıkla soruyor? Dosyayı nereden indiriyor? Hedeflemeyi neyle yapıyor? Bu soruların cevabını bildiğinde ürünü anlamışsın demektir.</p></div>
+</section>
+
+<section id="ag" style="--c:var(--c1)">
+  <h2>Ağ ve iletişim temelleri</h2>
+  <p>Yönetim ürünlerindeki sorunların büyük kısmı aslında ağ sorunudur: isim çözülemiyordur, port kapalıdır, proxy araya giriyordur. Bu yüzden en temel ağ kavramlarını bilmen gerekir.</p>
+
+  <h3>Bilmen gereken kavramlar</h3>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Kavram</th><th>Basitçe</th><th>Yönetim ürünlerinde neden önemli</th></tr></thead>
+    <tbody>
+      <tr><td><strong>IP adresi</strong></td><td>Ağdaki her cihazın adresi, örneğin <code>10.20.30.45</code>.</td><td>İstemcinin nerede olduğu IP adresinden anlaşılır.</td></tr>
+      <tr><td><strong>Alt ağ (subnet)</strong></td><td>Aynı "mahalledeki" adresler grubu, örneğin <code>10.20.30.0/24</code>.</td><td>SCCM boundary'leri genelde alt ağ ya da IP aralığı olarak tanımlanır.</td></tr>
+      <tr><td><strong>DNS</strong></td><td>İsimden IP adresine çeviren rehber: <code>sccm01.kurum.local</code> hangi IP'de?</td><td>İsim çözülemezse istemci sunucuyu bulamaz. İstemciler MP'yi DNS'te de arayabilir.</td></tr>
+      <tr><td><strong>FQDN</strong></td><td>Bir makinenin tam adı: <code>sccm01.kurum.local</code>.</td><td>Sertifikalar ve sunucu ayarları tam adla çalışır.</td></tr>
+      <tr><td><strong>Port</strong></td><td>Aynı adresteki farklı kapılar. Web 80/443, dosya paylaşımı 445 gibi.</td><td>Güvenlik duvarında gerekli port kapalıysa iletişim kurulamaz.</td></tr>
+      <tr><td><strong>HTTP / HTTPS</strong></td><td>Web'in dili. HTTPS bunun şifreli hâlidir.</td><td>İstemci MP, DP ve SUP ile HTTP/HTTPS üzerinden konuşur.</td></tr>
+      <tr><td><strong>SMB</strong></td><td>Windows dosya paylaşımı (<code>\\sunucu\paylasim</code>), port 445.</td><td>Site sunucusu diğer sunuculara dosyaları SMB ile kopyalar.</td></tr>
+      <tr><td><strong>RPC / WMI</strong></td><td>Windows makinelerinin birbirinde komut çalıştırma ve bilgi sorgulama yolu. Port 135 ve dinamik portlar.</td><td>Konsol veritabanına bu yolla bağlanır. Client push kurulumu da bunu kullanır.</td></tr>
+      <tr><td><strong>LDAP</strong></td><td>Active Directory'yi sorgulama dili.</td><td>Keşif (discovery) ve servis bulma işlemleri AD'yi sorgular.</td></tr>
+      <tr><td><strong>BITS</strong></td><td>Windows'un arka planda, ağı yormadan dosya indiren servisi.</td><td>SCCM istemcisi dosyaları BITS ile indirir. İndirme kesilirse kaldığı yerden devam eder.</td></tr>
+      <tr><td><strong>Güvenlik duvarı (firewall)</strong></td><td>Hangi trafiğin geçeceğine karar veren kapı görevlisi.</td><td>Port engelleri en sık görülen sorunlardandır.</td></tr>
+      <tr><td><strong>Proxy</strong></td><td>İnternete çıkışta araya giren aracı sunucu.</td><td>Yanlış proxy ayarı istemcinin iç sunuculara ulaşmasını bile bozabilir.</td></tr>
+      <tr><td><strong>LAN / WAN</strong></td><td>LAN binanın içindeki hızlı ağdır. WAN şehirler arası, daha yavaş ve pahalı bağlantıdır.</td><td>İçerik dağıtımı WAN'ı tıkamayacak şekilde planlanır.</td></tr>
+      <tr><td><strong>Sertifika</strong></td><td>Dijital kimlik kartı. "Ben gerçekten sccm01'im" der.</td><td>HTTPS iletişimi ve istemci kimlik doğrulaması sertifikaya dayanır.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Active Directory neden işin içinde?</h3>
+  <p>Active Directory (AD), kurumun kullanıcı, bilgisayar ve grup rehberidir. Microsoft'a göre bir SCCM kurulumu mutlaka bir Active Directory etki alanında (domain) kurulur. SCCM, AD'yi üç amaçla kullanır:</p>
+  <ul>
+    <li><strong>Keşif (discovery):</strong> Hangi bilgisayarlar ve kullanıcılar var? SCCM bunları AD'den okuyup veritabanına ekler.</li>
+    <li><strong>Servis bulma:</strong> SCCM site bilgilerini AD'ye yayınlayabilir. Etki alanındaki istemciler Management Point'i buradan güvenli şekilde bulur. Etki alanına üye olmayan (workgroup) makineler ise DNS ya da doğrudan verilen bir MP adresi kullanmak zorundadır.</li>
+    <li><strong>Konum:</strong> AD siteleri ve alt ağları, SCCM'de boundary (sınır) olarak kullanılabilir.</li>
+  </ul>
+
+  <h3>SCCM'in kullandığı portlar</h3>
+  <p>Bir iletişim sorununda ilk sorulacak soru: <em>Kim, kime, hangi porttan bağlanıyor?</em> Microsoft'un listesine göre varsayılan portlar:</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Kimden</th><th>Kime</th><th>Ne için</th><th>Port</th></tr></thead>
+    <tbody>
+      <tr><td>İstemci</td><td>Management Point</td><td>Politika alma, durum bildirme</td><td class="code">HTTP 80 / HTTPS 443</td></tr>
+      <tr><td>İstemci</td><td>Management Point</td><td>Client notification (dürtme kanalı). Olmazsa HTTP/HTTPS'e döner</td><td class="code">TCP 10123</td></tr>
+      <tr><td>İstemci</td><td>Distribution Point</td><td>İçerik indirme</td><td class="code">HTTP 80 / HTTPS 443</td></tr>
+      <tr><td>İstemci</td><td>Software Update Point</td><td>Güncelleme taraması</td><td class="code">80 veya 8530 / 443 veya 8531</td></tr>
+      <tr><td>İstemci</td><td>Fallback Status Point</td><td>Kurulum sorunlarını bildirme</td><td class="code">HTTP 80</td></tr>
+      <tr><td>Site sunucusu</td><td>Diğer site sistemleri</td><td>Dosya kopyalama, rol kurma</td><td class="code">SMB 445, RPC 135 + dinamik</td></tr>
+      <tr><td>Site sunucusu</td><td>SQL Server</td><td>Veritabanı</td><td class="code">TCP 1433</td></tr>
+      <tr><td>Konsol</td><td>SMS Provider</td><td>Yönetim işlemleri</td><td class="code">RPC 135 + dinamik, HTTPS 443</td></tr>
+      <tr><td>Konsol</td><td>İstemci</td><td>Uzaktan kontrol (Remote Control)</td><td class="code">TCP 2701</td></tr>
+      <tr><td>Site sunucusu</td><td>İstemci</td><td>Wake on LAN</td><td class="code">UDP 9</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted">HTTP/HTTPS portları kurulumda ya da site ayarlarında değiştirilebilir. Senin ortamındaki değerler farklı olabilir.</p>
+</section>
+
+<!-- ================= KISIM 2 ================= -->
+<section id="mimari" style="--c:var(--c4)">
+  <p class="partmark">Kısım 2: SCCM'in parçaları</p>
+  <h2>Kim kiminle konuşur?</h2>
+  <p>SCCM'de her şey bir <strong>site</strong> etrafında döner. Site, aynı yönetim altındaki sunucular ve istemcilerin bütünüdür. Her sitenin üç karakterlik bir <strong>site kodu</strong> vardır (örneğin <code>IST</code>). Bir sunucunun site içinde üstlendiği göreve <strong>site sistem rolü</strong> denir. Küçük ortamlarda tüm roller tek sunucuda durabilir, büyük ortamlarda farklı sunuculara dağıtılır.</p>
+  <p>Aşağıdaki diyagramda bir kutuya tıkla. O parçanın ne yaptığı, kiminle hangi porttan konuştuğu ve zincir market benzetmesindeki karşılığı görünür.</p>
+
+  <div class="arch" id="arch">
+    <div class="arch-grid">
+      <div class="arch-scroll"><svg viewBox="0 0 960 560" role="group" aria-label="SCCM mimari diyagramı. Bileşenleri seçmek için tıkla ya da Tab ile gezin.">
+        <text class="zone" x="30" y="14">Yönetim ve veri</text>
+        <text class="zone" x="930" y="220" text-anchor="end">Uç noktalar ve dış dünya</text>
+        <g id="edges"></g>
+        <g id="nodes"></g>
+      </svg></div>
+      <div class="info" id="info" aria-live="polite"></div>
+    </div>
+    <p class="arch-help">İpucu: Kutular arasında Tab tuşuyla gezip Enter ile seçebilirsin. Çizgilerdeki etiketler bağlantının amacını ve varsayılan portu gösterir. Telefonda diyagramı yana kaydırabilirsin.</p>
+  </div>
+
+  <h3>Site türleri (kısaca)</h3>
+  <ul>
+    <li><strong>Primary site (birincil site):</strong> İstemcileri doğrudan yönetir. Çoğu kurumda tek bir birincil site vardır. Senin ortamın da büyük olasılıkla böyledir.</li>
+    <li><strong>Central administration site (CAS):</strong> Çok büyük kurumlarda birden fazla birincil siteyi yönetmek için en üstte durur. İstemcileri doğrudan yönetmez.</li>
+    <li><strong>Secondary site (ikincil site):</strong> Yalnızca bir birincil sitenin altına kurulur. Yavaş bağlantılı uzak lokasyonlarda veri trafiğini düzenlemek için kullanılır. İstemcileri yine birincil site yönetir.</li>
+  </ul>
+  <p class="small muted">Microsoft'un önerisi, yalnızca uzak ofis için yeni site kurmak yerine çoğu zaman uzak ofise bir Distribution Point koyup bant genişliğini ayarlamaktır.</p>
+
+  <h3>Diğer roller</h3>
+  <p>Diyagramda en önemli roller var. Bunların dışında karşına çıkabilecek birkaç rol daha var:</p>
+  <ul>
+    <li><strong>Fallback Status Point:</strong> İstemci kurulumunu izlemeye yardım eder. Kurulum sırasında MP ile konuşamayan istemciler sorunlarını buraya bildirir.</li>
+    <li><strong>Service Connection Point:</strong> Siteyi Microsoft bulutuna bağlar. SCCM'in kendi güncellemelerinin konsolda görünmesi için gereklidir.</li>
+    <li><strong>Cloud Management Gateway (CMG):</strong> Şirket ağına bağlı olmayan, internetteki istemcilerin yönetilmesini sağlayan bulut tabanlı ağ geçidi.</li>
+    <li><strong>State Migration Point:</strong> İşletim sistemi değiştirilirken kullanıcı verilerini geçici olarak saklar.</li>
+  </ul>
+</section>
+
+<section id="istemci" style="--c:var(--c4)">
+  <h2>İstemci (ajan) yakından</h2>
+  <p>Kullanıcıların bilgisayarında SCCM'den gördüğün her şey istemcidir. Sorun giderirken en çok vakit geçireceğin yer de burası olacak.</p>
+
+  <h3>Bilgisayarda neler var?</h3>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Parça</th><th>Nerede</th><th>Ne işe yarar</th></tr></thead>
+    <tbody>
+      <tr><td>SMS Agent Host servisi</td><td class="code">CcmExec.exe</td><td>Ajanın kendisi. Durursa makine yönetilemez.</td></tr>
+      <tr><td>İstemci klasörü</td><td class="code">C:\Windows\CCM</td><td>Ajan dosyaları. Loglar da <code>C:\Windows\CCM\Logs</code> altındadır.</td></tr>
+      <tr><td>Kurulum klasörü</td><td class="code">C:\Windows\ccmsetup</td><td>Kurulum dosyaları ve <code>ccmsetup.log</code>.</td></tr>
+      <tr><td>Önbellek</td><td class="code">C:\Windows\ccmcache</td><td>İndirilen kurulum dosyaları. Varsayılan boyutu 5.120 MB'tır.</td></tr>
+      <tr><td>WMI ad alanı</td><td class="code">root\ccm</td><td>Ajanın ayarlarını ve durumunu tuttuğu Windows veritabanı.</td></tr>
+      <tr><td>Denetim Masası uygulaması</td><td>Denetim Masası › Configuration Manager</td><td>Site kodu, istemci sürümü ve <em>Eylemler</em> (Actions) sekmesi. Döngüleri buradan elle tetiklersin.</td></tr>
+      <tr><td>Software Center</td><td>Başlat menüsü</td><td>Kullanıcının uygulamaları gördüğü, kurduğu ve durumunu izlediği uygulama.</td></tr>
+      <tr><td>CcmEval zamanlanmış görevi</td><td>Görev Zamanlayıcı › Microsoft › Configuration Manager</td><td>İstemcinin sağlık kontrolünü yapar ve bazı sorunları kendi onarır.</td></tr>
+      <tr><td>CMTrace</td><td class="code">C:\Windows\CCM\CMTrace.exe</td><td>Logları okumak için kullanılan araç.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>İstemci nasıl kurulur?</h3>
+  <ul>
+    <li><strong>Client push:</strong> Site sunucusu, keşfedilmiş bilgisayarlara istemciyi uzaktan kurar (SMB ve WMI kullanır).</li>
+    <li><strong>Elle kurulum:</strong> <code>ccmsetup.exe</code> komut satırından ya da bir script ile çalıştırılır.</li>
+    <li><strong>Grup ilkesi (GPO)</strong> ve <strong>güncelleme tabanlı kurulum</strong> (istemci WSUS'a güncelleme olarak yayınlanır).</li>
+    <li><strong>İşletim sistemi kurulumu sırasında:</strong> Microsoft'un eğitim içeriğine göre en yaygın yöntemlerden biridir.</li>
+    <li><strong>Intune üzerinden:</strong> Co-management senaryosunda Intune, SCCM istemcisini kurdurabilir.</li>
+  </ul>
+
+  <h3>İstemci sunucuyu nasıl bulur?</h3>
+  <p>Bu sürece <strong>servis bulma</strong> (service location) denir. İstemci önce bildiği MP listesine bakar. Liste boşsa Active Directory'ye, o da olmazsa DNS'e sorar. MP'den hangi DP'yi ve hangi SUP'u kullanacağını öğrenir. Bunu da kendi IP adresine ve <strong>boundary group</strong> ayarlarına göre öğrenir.</p>
+  <p>İstemci bu aramayı belli anlarda yeniler: her 25 saatte bir, ağ konumu değiştiğinde, servis yeniden başladığında ve yeni bir hizmete ihtiyaç duyduğunda.</p>
+
+  <h3>Bir istemcinin günlük hayatı</h3>
+  <p>İstemci kurulduktan sonra kendi takvimine göre yaşar. Varsayılan değerlerle bir günü kabaca şöyledir:</p>
+  <div class="day" aria-label="24 saatlik zaman çizelgesi">
+    <div class="bar" id="daybar"></div>
+    <div class="scale"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+    <div class="legend">
+      <span style="--lc:var(--c4)">Politika sorgusu: 60 dakikada bir</span>
+      <span style="--lc:var(--c7)">Sağlık kontrolü (CcmEval): günde bir</span>
+    </div>
+    <div class="weekly">
+      <div><b>Donanım envanteri</b>7 günde bir</div>
+      <div><b>Yazılım envanteri</b>7 günde bir</div>
+      <div><b>Güncelleme taraması</b>7 günde bir</div>
+      <div><b>Deployment yeniden değerlendirme</b>7 günde bir</div>
+      <div><b>Heartbeat ("buradayım" kaydı)</b>7 günde bir (varsayılan)</div>
+    </div>
+  </div>
+  <p class="small muted">Bu değerler varsayılanlardır. Senin ortamında Client Settings ile değiştirilmiş olabilir. Grafikteki sağlık kontrolünün saati temsilidir.</p>
+
+  <div class="key"><p><strong>Neden önemli?</strong> Yeni bir deployment yaptığında makine bunu en geç bir sonraki politika sorgusunda öğrenir. Varsayılan ayarlarla bu bir saate kadar sürebilir. Beklemek istemiyorsan istemcide <em>Machine Policy Retrieval &amp; Evaluation Cycle</em> eylemini tetiklersin ya da konsoldan client notification gönderirsin.</p></div>
+
+  <h3>Aktif mi, pasif mi?</h3>
+  <p>Konsolda istemciler <strong>aktif</strong> ya da <strong>pasif (inactive)</strong> görünür. Microsoft'un tanımına göre son yedi gün içinde şu üç şeyden hiçbirini yapmamış istemci pasif sayılır: politika istemek, heartbeat göndermek, donanım envanteri göndermek. Pasif istemci genellikle uzun süredir kapalıdır, ağdan kopmuştur ya da ajanı bozulmuştur.</p>
+</section>
+
+<section id="konsol" style="--c:var(--c4)">
+  <h2>Konsolu tanı</h2>
+  <p>SCCM konsolu sol altta dört ana <strong>çalışma alanından</strong> (workspace) oluşur. Her çalışma alanının içinde <strong>düğümler</strong> (node) vardır. Konsol birincil siteye ya da CAS'a bağlanır, ikincil siteye bağlanamaz. Rol tabanlı yetkilendirmeye (role-based administration) göre bazı alanları göremeyebilirsin. Bu normaldir.</p>
+  <div class="ws">
+    <div style="--c:var(--c2)">
+      <h4>Assets and Compliance</h4>
+      <p>"Neyi yönetiyorum?" Cihazlar, kullanıcılar ve onları gruplayan koleksiyonlar.</p>
+      <ul><li>Devices, Users</li><li>Device Collections, User Collections</li><li>Compliance Settings</li></ul>
+    </div>
+    <div style="--c:var(--c5)">
+      <h4>Software Library</h4>
+      <p>"Neyi dağıtıyorum?" Uygulamalar, paketler, güncellemeler ve işletim sistemi imajları.</p>
+      <ul><li>Application Management (Applications, Packages)</li><li>Software Updates</li><li>Operating Systems</li></ul>
+    </div>
+    <div style="--c:var(--c3)">
+      <h4>Monitoring</h4>
+      <p>"Ne oldu?" Deployment durumları, içerik dağıtımı, istemci sağlığı, uyarılar ve raporlar.</p>
+      <ul><li>Deployments, Client Status</li><li>Distribution Status</li><li>Alerts, System Status, Reporting</li></ul>
+    </div>
+    <div style="--c:var(--c6)">
+      <h4>Administration</h4>
+      <p>"Sistem nasıl kurulu?" Siteler, sunucu rolleri, sınırlar, istemci ayarları ve güvenlik.</p>
+      <ul><li>Site Configuration (Sites, Servers and Site System Roles)</li><li>Hierarchy Configuration (Boundaries, Discovery Methods)</li><li>Client Settings, Security</li></ul>
+    </div>
+  </div>
+  <p class="small muted">Yeni sürümlerde ayrıca topluluk içeriklerinin paylaşıldığı bir Community alanı da görebilirsin.</p>
+</section>
+
+<!-- ================= KISIM 3 ================= -->
+<section id="koleksiyon" style="--c:var(--c2)">
+  <p class="partmark">Kısım 3: Her gün kullanacakların</p>
+  <h2>Koleksiyonlar</h2>
+  <p>Koleksiyon, SCCM'de bir grup cihaz ya da kullanıcıdır. SCCM'de neredeyse hiçbir iş tek bir makineye verilmez, hep bir koleksiyona verilir. Microsoft'a göre koleksiyonlar şu işler için kullanılır:</p>
+  <ul>
+    <li>Uygulama ve güncelleme dağıtımı (deployment)</li>
+    <li>Özel istemci ayarlarını bir gruba uygulamak</li>
+    <li>Bakım pencereleri tanımlamak</li>
+    <li>Güç yönetimi ayarları</li>
+    <li>Rol tabanlı yetkilendirme: kim hangi makineleri görebilir?</li>
+  </ul>
+
+  <h3>Cihaz mı, kullanıcı mı?</h3>
+  <p>Bir koleksiyon ya cihazlardan ya kullanıcılardan oluşur, ikisi bir arada olamaz. Konsolda <em>Device Collections</em> ve <em>User Collections</em> ayrı düğümlerdir. Silinemeyen hazır koleksiyonlar da vardır: <code>All Systems</code>, <code>All Users</code>, <code>All User Groups</code>, <code>All Desktop and Server Clients</code>, <code>All Unknown Computers</code> gibi.</p>
+  <div class="warn"><p><strong>Dikkat:</strong> Microsoft, yönetim işleri için <code>All Systems</code> koleksiyonunu kullanmanın iyi bir uygulama olmadığını belirtir. Yanlışlıkla bütün sunuculara ve bilgisayarlara bir şey dağıtmanın en kısa yolu budur.</p></div>
+
+  <h3>Üyelik nasıl belirlenir?</h3>
+  <p>Her koleksiyonun bir <strong>sınırlayıcı koleksiyonu</strong> (limiting collection) vardır. Yeni koleksiyona yalnızca sınırlayıcı koleksiyondaki üyeler girebilir. Bir güvenlik çiti gibi düşün. Çitin içinde dört tür kuralla üye seçersin:</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Kural</th><th>Ne yapar</th><th>Ne zaman kullanılır</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Direct (doğrudan)</strong></td><td>Belirli bir makineyi ya da kullanıcıyı elle eklersin. Sen çıkarmadıkça orada kalır.</td><td>Test makineleri, istisnalar. Elle bakım gerektirir.</td></tr>
+      <tr><td><strong>Query (sorgu)</strong></td><td>Bir sorguya uyanları otomatik ekler, sorgu belli aralıklarla yeniden çalışır.</td><td>"Adı IST- ile başlayanlar", "Windows 11 olanlar" gibi.</td></tr>
+      <tr><td><strong>Include (dahil et)</strong></td><td>Başka bir koleksiyonun üyelerini ekler.</td><td>Küçük koleksiyonları birleştirmek.</td></tr>
+      <tr><td><strong>Exclude (hariç tut)</strong></td><td>Başka bir koleksiyonun üyelerini çıkarır. Çakışmada hariç tutma kazanır.</td><td>"Herkes, ama kritik sunucular hariç."</td></tr>
+    </tbody>
+  </table></div>
+
+  <p>SCCM bir koleksiyonu değerlendirirken sorgu, doğrudan ve dahil edilen üyeleri toplar. Sonra sınırlayıcı koleksiyonla kesiştirir, en son da hariç tutulanları çıkarır:</p>
+  <div class="formula" aria-label="Koleksiyon üyeliği formülü">
+    <span class="op">(</span>
+    <span class="chip" style="--c:var(--c2)">Sorgu</span><span class="op">+</span>
+    <span class="chip" style="--c:var(--c2)">Doğrudan</span><span class="op">+</span>
+    <span class="chip" style="--c:var(--c2)">Dahil</span>
+    <span class="op">)</span><span class="op">∩</span>
+    <span class="chip fill" style="--c:var(--c6)">Sınırlayıcı</span><span class="op">−</span>
+    <span class="chip" style="--c:var(--c5)">Hariç</span><span class="op">=</span>
+    <span class="chip fill" style="--c:var(--c2)">Üyeler</span>
+  </div>
+  <p class="small muted">∩ işareti "kesişim" demektir: sadece her iki tarafta da bulunanlar.</p>
+
+  <h3>Üyelik ne zaman güncellenir?</h3>
+  <ul>
+    <li><strong>Tam güncelleme (full update):</strong> Belirlediğin takvimde bütün kurallar baştan değerlendirilir.</li>
+    <li><strong>Artımlı güncelleme (incremental):</strong> Yalnızca yeni ya da değişen kaynaklara bakar, varsayılan olarak 5 dakikada bir çalışır. Bazı sorgu türlerinde desteklenmez.</li>
+  </ul>
+  <div class="key"><p><strong>Sık yaşanan durum:</strong> "Kuralı yazdım ama makine koleksiyonda yok." Olası nedenler: makine henüz keşfedilmemiştir (discovery), koleksiyon henüz güncellenmemiştir, makine sınırlayıcı koleksiyonda değildir ya da bir hariç tutma kuralına takılmıştır.</p></div>
+</section>
+
+<section id="library" style="--c:var(--c5)">
+  <h2>Software Library</h2>
+  <p>Software Library, dağıtacağın her şeyin durduğu kütüphanedir. Burada iki ana yapı var: <strong>uygulama</strong> (application) ve <strong>paket</strong> (package). Hangisini ne zaman kullanacağını bilmek önemli.</p>
+
+  <h3>Uygulama (application)</h3>
+  <p>Uygulama, bir yazılımın "kutusu"dur. İçinde yazılım hakkında bilgi (ad, sürüm, üretici) ve nasıl kurulacağına dair talimatlar bulunur. Bir uygulamanın parçaları:</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Parça</th><th>Basitçe</th><th>Örnek</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Deployment type</strong> (dağıtım türü)</td><td>Kurulum dosyası ve kurulum komutu. Bir uygulamanın en az bir tane olur.</td><td>64 bit için bir MSI, 32 bit için ayrı bir MSI.</td></tr>
+      <tr><td><strong>Detection method</strong> (algılama yöntemi)</td><td>"Bu uygulama zaten kurulu mu?" sorusunun cevabı. Kuruluysa SCCM tekrar kurmaz.</td><td>MSI ürün kodu, bir dosyanın varlığı ya da bir kayıt defteri değeri.</td></tr>
+      <tr><td><strong>Requirements</strong> (gereksinimler)</td><td>Hangi makineye kurulabilir? Hangi dağıtım türünün seçileceğine de bu karar verir.</td><td>"Sadece Windows 11", "En az 8 GB RAM".</td></tr>
+      <tr><td><strong>Dependencies</strong> (bağımlılıklar)</td><td>Önce kurulması gereken başka uygulamalar.</td><td>Uygulama .NET gerektiriyorsa önce o kurulur.</td></tr>
+      <tr><td><strong>Supersedence</strong> (yerine geçme)</td><td>Yeni sürüm eskisinin yerine geçer. Eskisi yükseltilir ya da kaldırılır.</td><td>Uygulama 2.0, 1.0'ın yerine geçer.</td></tr>
+      <tr><td><strong>Revision</strong> (revizyon)</td><td>Uygulamada yapılan her değişiklik yeni bir sürüm kaydı oluşturur. Gerekirse eskisine dönülebilir.</td><td></td></tr>
+    </tbody>
+  </table></div>
+  <p>Uygulamalar "durum tabanlıdır". İstemci deployment'ları düzenli olarak yeniden değerlendirir, varsayılan olarak 7 günde bir. Böylece kullanıcı zorunlu bir uygulamayı silerse tekrar kurulur. Gereksinimleri sonradan karşılayan bir makine de uygulamayı alır.</p>
+
+  <h3>Paket ve program (package and program)</h3>
+  <p>Eski usul yöntemdir ama hâlâ desteklenir. <strong>Paket</strong> kaynak dosyaları tutar, <strong>program</strong> da o paketten çalıştırılacak komut satırıdır. Algılama yöntemi yoktur, yani SCCM programın sonucunu yalnızca çıkış koduna bakarak bilir.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th></th><th>Uygulama</th><th>Paket ve program</th></tr></thead>
+    <tbody>
+      <tr><td>"Zaten kurulu mu?" kontrolü</td><td>Var (algılama yöntemi)</td><td>Yok</td></tr>
+      <tr><td>Gereksinim, bağımlılık, yerine geçme</td><td>Var</td><td>Sınırlı ya da yok</td></tr>
+      <tr><td>Silinirse tekrar kurma</td><td>Evet (durum tabanlı)</td><td>Hayır</td></tr>
+      <tr><td>Kullanıcıya hedefleme</td><td>Güçlü</td><td>Sınırlı</td></tr>
+      <tr><td>En uygun olduğu iş</td><td>Gerçek yazılım kurulumları</td><td>Bir şey kurmayan yönetim araçları, tek seferlik scriptler, düzenli çalışan scriptler</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted">Microsoft, tek seferlik scriptler için konsoldaki <em>Scripts</em> özelliğinin pakete göre daha iyi bir seçenek olabileceğini de belirtir.</p>
+
+  <h3>Diğer düğümler</h3>
+  <ul>
+    <li><strong>Software Updates:</strong> Windows ve Microsoft ürün güncellemeleri. Ayrıntıları <a href="howto.html">güncelleme sorun giderme rehberinde</a>.</li>
+    <li><strong>Operating Systems:</strong> İşletim sistemi imajları, önyükleme (boot) imajları ve <em>task sequence</em>'ler. Task sequence, sırayla çalışan adımlar listesidir: diski hazırla, Windows'u kur, sürücüleri ekle, uygulamaları kur.</li>
+  </ul>
+
+  <h3>İçerik: "dağıtmak" ile "deploy etmek" aynı şey değil</h3>
+  <p>Stajyerlerin en çok karıştırdığı konu budur. İngilizcede ikisi de "dağıtmak" gibi okunur ama SCCM'de anlamları farklıdır:</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th></th><th>Distribute Content (içeriği dağıt)</th><th>Deploy</th></tr></thead>
+    <tbody>
+      <tr><td>Ne yapar?</td><td>Kurulum <strong>dosyalarını</strong> Distribution Point'lere kopyalar.</td><td>Bir koleksiyona "bunu kur" <strong>talimatını</strong> verir.</td></tr>
+      <tr><td>Hedefi</td><td>Sunucular (DP ya da DP grubu)</td><td>Bilgisayarlar ya da kullanıcılar (koleksiyon)</td></tr>
+      <tr><td>Durumu nerede izlenir?</td><td>Monitoring › Distribution Status › Content Status</td><td>Monitoring › Deployments</td></tr>
+    </tbody>
+  </table></div>
+  <p>Talimat verip dosyayı depoya koymazsan istemci ne yapacağını bilir ama dosyayı bulamaz. Microsoft'un ifadesiyle içerik, istemcilere sunulmadan önce Distribution Point'lere dağıtılmış olmalıdır. Bu yüzden DP'leri gruplayan <strong>DP grupları</strong> (distribution point groups) kullanılır. Gruba yeni bir DP eklenirse daha önce gruba dağıtılmış içerik ona da otomatik kopyalanır.</p>
+</section>
+
+<section id="deployment" style="--c:var(--c3)">
+  <h2>Deployment</h2>
+  <p>Deployment, bir koleksiyona verilen "şunu, şu kurallarla yap" talimatıdır. Bir deployment'ın temel ayarları:</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Ayar</th><th>Seçenekler</th><th>Anlamı</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Action</strong> (eylem)</td><td>Install / Uninstall</td><td>Kur ya da kaldır. Kaldırma deployment'ı her zaman zorunludur (Required).</td></tr>
+      <tr><td><strong>Purpose</strong> (amaç)</td><td>Available</td><td>Uygulama Software Center'da görünür, kullanıcı isterse kurar.</td></tr>
+      <tr><td></td><td>Required</td><td>Belirlenen zamanda otomatik kurulur. Kullanıcı son tarihten önce Software Center'dan kendisi de başlatabilir.</td></tr>
+      <tr><td><strong>Available time</strong></td><td>Tarih ve saat</td><td>Deployment'ın istemcide görünmeye başladığı an.</td></tr>
+      <tr><td><strong>Deadline</strong> (son tarih)</td><td>Tarih ve saat</td><td>Required deployment'ın en geç kurulacağı an.</td></tr>
+      <tr><td><strong>User experience</strong></td><td>Bildirimler, yeniden başlatma</td><td>Kullanıcı neyi görür, makine yeniden başlayabilir mi, bakım penceresi dışında çalışabilir mi?</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><p><strong>Simülasyon:</strong> Bir uygulamayı gerçekten kurmadan önce "simulate deployment" ile deneyebilirsin. SCCM algılama yöntemini, gereksinimleri ve bağımlılıkları değerlendirir, sonucu Monitoring'de gösterir ama hiçbir şey kurmaz.</p></div>
+
+  <h3>Cihaza mı, kullanıcıya mı?</h3>
+  <p>Uygulamayı bir cihaz koleksiyonuna deploy edersen kim oturum açarsa açsın o makineye kurulur. Kullanıcı koleksiyonuna deploy edersen kullanıcı hangi makinede oturum açarsa orada görür. SCCM kullanıcılar ile ana kullandıkları cihazları ilişkilendirebilir. Buna <em>user device affinity</em> denir. Böylece yeni bilgisayar alan bir kullanıcının uygulamaları, o daha oturum açmadan kurulabilir.</p>
+
+  <h3>Bir uygulamanın yolculuğu</h3>
+  <p>Konsolda "Deploy"a bastığın andan, Monitoring'de "Success" görene kadar olanlar:</p>
+  <ol class="metro" aria-label="Bir uygulamanın yolculuğu, 7 adım">
+    <li style="--c:var(--c5)"><div class="st"><span class="dot">1</span><span class="txt"><span class="name">Oluştur</span><span class="where">Konsol: Software Library</span><span class="logs">deployment type, algılama</span></span></div></li>
+    <li style="--c:var(--c4)"><div class="st"><span class="dot">2</span><span class="txt"><span class="name">İçeriği dağıt</span><span class="where">Site sunucusu dosyaları DP'lere kopyalar</span><span class="logs">Content Status</span></span></div></li>
+    <li style="--c:var(--c2)"><div class="st"><span class="dot">3</span><span class="txt"><span class="name">Hedefle</span><span class="where">Konsol: koleksiyonu hazırla</span><span class="logs">Assets and Compliance</span></span></div></li>
+    <li style="--c:var(--c3)"><div class="st"><span class="dot">4</span><span class="txt"><span class="name">Deploy et</span><span class="where">Amaç, zaman, kullanıcı deneyimi</span><span class="logs">Monitoring › Deployments</span></span></div></li>
+    <li style="--c:var(--c1)"><div class="st"><span class="dot">5</span><span class="txt"><span class="name">Politikayı al</span><span class="where">İstemci MP'ye sorar</span><span class="logs">PolicyAgent.log</span></span></div></li>
+    <li style="--c:var(--c6)"><div class="st"><span class="dot">6</span><span class="txt"><span class="name">Algıla ve indir</span><span class="where">"Kurulu mu?", "uygun mu?", sonra DP'den indir</span><span class="logs">AppDiscovery.log, AppIntentEval.log, CAS.log</span></span></div></li>
+    <li style="--c:var(--c7)"><div class="st"><span class="dot">7</span><span class="txt"><span class="name">Kur ve bildir</span><span class="where">Kurulumu çalıştır, sonucu MP'ye yolla</span><span class="logs">AppEnforce.log, StateMessage.log</span></span></div></li>
+  </ol>
+  <p class="small muted">1–4 arası adımları sen konsolda yaparsın. 5–7 arası adımlar istemcide kendiliğinden olur ve loglarda izlenir. Paket ve program deployment'ları istemcide <code>execmgr.log</code>'a yazılır.</p>
+  <p>Available deployment'larda istemci algılamayı yapar, ama kullanıcı Software Center'dan "Yükle" diyene kadar indirme ve kurulum adımlarına geçmez. Required deployment'larda da son tarih gelene kadar kurulum adımı bekler. Yani "hiçbir şey olmuyor" bazen tam olarak beklenen davranıştır.</p>
+</section>
+
+<section id="monitoring" style="--c:var(--c3)">
+  <h2>Monitoring</h2>
+  <p>Monitoring, "ne oldu?" sorusunun cevabıdır. Başlıca düğümler:</p>
+  <ul>
+    <li><strong>Deployments:</strong> Her deployment'ın durumu. Bir deployment'ı seçip <em>View Status</em> dersen makineleri duruma göre gruplanmış görürsün.</li>
+    <li><strong>Client Status:</strong> İstemcilerin aktif/pasif durumu ve sağlık kontrolü (client check) sonuçları.</li>
+    <li><strong>Distribution Status › Content Status:</strong> İçerik hangi DP'lere ulaştı, hangilerinde başarısız oldu?</li>
+    <li><strong>Alerts:</strong> Eşik aşıldığında oluşan uyarılar.</li>
+    <li><strong>System Status:</strong> Site ve bileşenlerin sağlığı, durum mesajı sorguları (status message queries).</li>
+    <li><strong>Reporting:</strong> SQL Server Reporting Services ile çalışan hazır raporlar.</li>
+  </ul>
+
+  <h3>Deployment durumlarını okumak</h3>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Durum</th><th>Anlamı</th><th>İlk düşünmen gereken</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Success</strong></td><td>Uygulama kuruldu ya da zaten kuruluydu.</td><td>Tamam.</td></tr>
+      <tr><td><strong>In Progress</strong></td><td>İstemci şu anda deployment'ı yürütüyor.</td><td>Bekle. Uzun sürüyorsa indirme ya da kurulum takılmış olabilir.</td></tr>
+      <tr><td><strong>Requirements Not Met</strong></td><td>Bir gereksinim ya da bağımlılık karşılanmadığı için çalıştırılmadı.</td><td>Hata değil, kurala uyulmuş. Gereksinimler doğru mu?</td></tr>
+      <tr><td><strong>Unknown</strong></td><td>SCCM durumu bilmiyor. Genellikle istemciden henüz durum mesajı gelmemiştir. Available deployment'larda bu durum kullanılmaz.</td><td>Makine açık mı? Politikayı aldı mı? İstemci sağlıklı mı?</td></tr>
+      <tr><td><strong>Error</strong></td><td>İstemci bir hata nedeniyle kuramadı.</td><td>Hata kodunu al, istemcide <code>AppEnforce.log</code>'a bak.</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="key"><p><strong>Konsol neden geç güncelleniyor?</strong> Durumlar gerçek zamanlı değildir, belli aralıklarla özetlenir. Microsoft'a göre son 30 gün içinde değiştirilen deployment'lar varsayılan olarak 60 dakikada bir özetlenir, daha eskiler daha seyrek. Ekranda <em>Run Summarization</em> ile özeti elle tetikleyebilirsin. Makinede kurulum bitmiş olsa bile konsolda görmen biraz sürebilir.</p></div>
+</section>
+
+<section id="admin" style="--c:var(--c6)">
+  <h2>Administration'dan bilmen gerekenler</h2>
+  <p>Bu alanı büyük ihtimalle değiştirmeyeceksin, ama sorunları anlamak için okuyabilmelisin.</p>
+
+  <h3>Boundary ve boundary group</h3>
+  <p><strong>Boundary</strong> (sınır), kurum ağındaki bir konumdur: bir IP alt ağı, bir IP aralığı, bir Active Directory sitesi ya da bir IPv6 öneki. <strong>Boundary group</strong> ise bu konumları gruplar ve onlara sunucu atar. İstemciler boundary group'u iki iş için kullanır:</p>
+  <ul>
+    <li><strong>Site ataması:</strong> Yeni kurulan istemci hangi siteye katılacak?</li>
+    <li><strong>En yakın sunucuyu bulma:</strong> İçerik hangi DP'den, güncelleme taraması hangi SUP'tan yapılacak?</li>
+  </ul>
+  <p>İstemci içeriği önce kendi boundary group'undaki DP'lerden arar. Bulamazsa, yapılandırılmışsa komşu gruplara, en son da sitenin varsayılan grubuna bakar. Bu sıraya <strong>fallback</strong> denir.</p>
+  <div class="key"><p><strong>Sık yaşanan durum:</strong> İstemci politikayı alıyor ama içeriği indiremiyor. Çoğu zaman makinenin IP'si hiçbir boundary'nin içinde değildir ya da içerik o gruptaki DP'de yoktur.</p></div>
+
+  <h3>İçeriği daha akıllı indirmek</h3>
+  <ul>
+    <li><strong>Peer cache:</strong> SCCM'in kendi özelliği. Aynı boundary group'taki istemciler içeriği birbirinden indirebilir.</li>
+    <li><strong>BranchCache:</strong> Windows özelliği. Aynı alt ağdaki makineler indirdiklerini birbirleriyle paylaşır.</li>
+    <li><strong>Delivery Optimization:</strong> Windows'un eşler arası paylaşım teknolojisi. SCCM, boundary group'u Delivery Optimization grubu olarak kullanabilir.</li>
+  </ul>
+
+  <h3>Discovery (keşif)</h3>
+  <p>Keşif, SCCM'in yönetebileceği şeyleri öğrenme sürecidir. Her bulunan nesne için bir keşif kaydı (DDR, discovery data record) oluşturulur. Başlıca yöntemler:</p>
+  <ul>
+    <li><strong>Active Directory System / User / Group Discovery:</strong> AD'deki bilgisayarları, kullanıcıları ve grupları bulur.</li>
+    <li><strong>Active Directory Forest Discovery:</strong> Yönetilecek nesneleri değil, AD siteleri ve alt ağları gibi ağ konumlarını bulur.</li>
+    <li><strong>Heartbeat Discovery:</strong> İstemcinin kendisi çalıştırır. Kaydının güncel kalmasını sağlar, varsayılan olarak açıktır.</li>
+    <li><strong>Network Discovery</strong> ve Microsoft Entra ID tabanlı keşif yöntemleri.</li>
+  </ul>
+
+  <h3>Client Settings (istemci ayarları)</h3>
+  <p>Politika sıklığı, envanter takvimi, önbellek boyutu, Software Center görünümü, uzaktan kontrol gibi ayarlar burada yapılır. <em>Default Client Settings</em> tüm istemcilere uygulanır. Özel ayarlar ise bir koleksiyona atanarak varsayılanların üzerine yazar. "Bu makinede neden farklı davranıyor?" sorusunun cevabı çoğu zaman buradadır.</p>
+
+  <h3>Güvenlik</h3>
+  <p>SCCM'de yetkiler rol tabanlıdır (role-based administration). Bir yöneticinin ne yapabileceğini <strong>güvenlik rolü</strong> (security role), hangi nesneleri göreceğini <strong>güvenlik kapsamı</strong> (security scope) ve hangi koleksiyonlara dokunabileceğini atanmış <strong>koleksiyonlar</strong> belirler. Konsolda bir şeyi göremiyorsan yetkin olmayabilir.</p>
+</section>
+
+<!-- ================= KISIM 4 ================= -->
+<section id="intune" style="--c:var(--c7)">
+  <p class="partmark">Kısım 4: Bağlam</p>
+  <h2>SCCM, Intune ve diğerleri</h2>
+  <p>Microsoft Intune, Microsoft'un bulut tabanlı cihaz yönetim hizmetidir. SCCM kendi sunucularında, şirket içinde çalışır. Intune ise Microsoft'un bulutunda çalışır. İkisi aynı iskeleti farklı yerlerde kurar:</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Ortak fikir</th><th>SCCM</th><th>Intune</th></tr></thead>
+    <tbody>
+      <tr><td>Sunucular nerede?</td><td>Kurumun kendi sunucuları (site)</td><td>Microsoft bulutu</td></tr>
+      <tr><td>Ajan</td><td>Configuration Manager istemcisi (CcmExec)</td><td>Windows'un yerleşik MDM bileşeni. Win32 uygulamaları ve scriptler için ek bir ajan (Intune Management Extension).</td></tr>
+      <tr><td>Düzenli kontrol</td><td>Politika sorgusu, varsayılan 60 dakika</td><td>Yaklaşık 8 saatte bir bakım kontrolü (check-in)</td></tr>
+      <tr><td>Dürtme kanalı</td><td>Client notification (TCP 10123)</td><td>Push bildirimi. Değişiklik olunca cihazı check-in'e çağırır</td></tr>
+      <tr><td>Hedefleme</td><td>Koleksiyon</td><td>Microsoft Entra grubu</td></tr>
+      <tr><td>Dosya kaynağı</td><td>Distribution Point</td><td>Microsoft bulutu (Delivery Optimization ile eşler arası paylaşım)</td></tr>
+      <tr><td>Kullanıcı portalı</td><td>Software Center</td><td>Company Portal</td></tr>
+      <tr><td>Kimlik</td><td>Active Directory, PKI ya da enhanced HTTP</td><td>Microsoft Entra ID</td></tr>
+    </tbody>
+  </table></div>
+  <p>Intune'daki 8 saatlik aralık, Microsoft'un da belirttiği gibi bir "yakalama" döngüsüdür. Yeni bir politika atandığında Intune cihazı genellikle çok daha önce bildirimle çağırır. SCCM'deki client notification ile aynı mantık.</p>
+
+  <h3>Co-management</h3>
+  <p>Bir Windows cihazı aynı anda hem SCCM hem Intune ile yönetilebilir. Buna <strong>co-management</strong> denir. İşler <em>workload</em> adı verilen alanlara bölünür, örneğin uygulamalar, uyumluluk politikaları, Windows Update politikaları. Her workload için yetkinin SCCM'de mi yoksa Intune'da mı olacağını yönetici seçer. Co-management açıldığında başlangıçta tüm workload'lar SCCM'de kalır.</p>
+
+  <h3>Başka bir ürünle karşılaşınca soracağın sorular</h3>
+  <p>Şirket ileride farklı bir yönetim ürünü kullanırsa ya da bir mülakatta sana başka bir araç sorulursa, şu soruları sor. Her birinin cevabı Kısım 1'deki bir fikre karşılık gelir:</p>
+  <ol>
+    <li>Cihazlarda bir ajan var mı? Nasıl kuruluyor, hangi servis adıyla çalışıyor, logları nerede?</li>
+    <li>Ajan merkeze ne sıklıkla soruyor? Acil durumda dürtme kanalı var mı, hangi portu kullanıyor?</li>
+    <li>Talimatlar ve dosyalar nereden geliyor? Uzak ofisler için yerel depo (relay, cache ya da dağıtım sunucusu gibi adlarla) var mı?</li>
+    <li>Hedefleme neyle yapılıyor? Statik gruplar mı, sorgu tabanlı dinamik gruplar mı?</li>
+    <li>"Zaten kurulu mu?" kontrolü nasıl yapılıyor?</li>
+    <li>Zamanlama kuralları neler? Son tarih ve bakım penceresi var mı?</li>
+    <li>Sonuçlar nereye raporlanıyor, ne kadar gecikmeyle görünüyor?</li>
+    <li>Ajan ile sunucu birbirini nasıl doğruluyor? Sertifika mı, token mı?</li>
+  </ol>
+</section>
+
+<section id="bak" style="--c:var(--c7)">
+  <h2>Kendi makinende bak</h2>
+  <p>Okuduklarını bir SCCM istemcisi olan bilgisayarda görmek en iyi öğrenme yoludur. Aşağıdaki komutlar sadece okur ya da istemciye "şimdi sor" der, sistemi değiştirmez. Komutları yönetici olarak açılmış PowerShell'de çalıştır.</p>
+
+  <div class="ps"><span class="lbl">Ajan çalışıyor mu?</span><pre><code>Get-Service CcmExec | Format-Table Name, DisplayName, Status, StartType</code></pre></div>
+
+  <div class="ps"><span class="lbl">Hangi siteye bağlı, hangi MP ile konuşuyor, istemci sürümü ne?</span><pre><code>(New-Object -ComObject Microsoft.SMS.Client).GetAssignedSite()
+Get-CimInstance -Namespace root\ccm -ClassName SMS_Authority | Select-Object Name, CurrentManagementPoint
+Get-CimInstance -Namespace root\ccm -ClassName SMS_Client | Select-Object ClientVersion</code></pre></div>
+
+  <div class="ps"><span class="lbl">Önbellek nerede, ne kadar dolu?</span><pre><code>$c = (New-Object -ComObject UIResource.UIResourceMgr).GetCacheInfo()
+"{0}  Toplam: {1} MB  Boş: {2} MB" -f $c.Location, $c.TotalSize, $c.FreeSize</code></pre></div>
+
+  <div class="ps"><span class="lbl">Politikayı hemen al ve değerlendir (Eylemler sekmesindeki Machine Policy düğmesinin karşılığı)</span><pre><code>Invoke-CimMethod -Namespace root\ccm -ClassName SMS_Client -MethodName TriggerSchedule `
+  -Arguments @{ sScheduleID = '{00000000-0000-0000-0000-000000000021}' }   <span class="c"># politikayı al</span>
+Invoke-CimMethod -Namespace root\ccm -ClassName SMS_Client -MethodName TriggerSchedule `
+  -Arguments @{ sScheduleID = '{00000000-0000-0000-0000-000000000022}' }   <span class="c"># politikayı değerlendir</span></code></pre></div>
+
+  <div class="ps"><span class="lbl">Configuration Manager denetim masası uygulamasını ve Software Center'ı aç</span><pre><code>control smscfgrc
+Start-Process softwarecenter:</code></pre></div>
+
+  <p>Sonra <code>C:\Windows\CCM\Logs</code> klasöründe <code>PolicyAgent.log</code> dosyasını CMTrace ile aç ve politika isteğinin satırlarını bul. İlk log okuma deneyimin bu olsun.</p>
+</section>
+
+<section id="sozluk" style="--c:var(--c7)">
+  <h2>Sözlük</h2>
+  <p>İnternette okurken karşına çıkacak terimlerin sade açıklamaları. Aramak için yazmaya başla.</p>
+  <div class="gl-tools">
+    <input type="search" id="glq" placeholder="örneğin boundary, DDR, deadline" aria-label="Sözlükte ara" autocomplete="off">
+    <span id="glcount" aria-live="polite"></span>
+  </div>
+  <dl class="gloss" id="gloss">
+    <div><dt>Ajan <small>agent, istemci, client</small></dt><dd>Yönetilen her bilgisayarda çalışan servis. SCCM'de SMS Agent Host (CcmExec.exe).</dd></div>
+    <div><dt>Algılama yöntemi <small>detection method</small></dt><dd>Bir uygulamanın kurulu olup olmadığını anlama kuralı. Kuruluysa SCCM tekrar kurmaz.</dd></div>
+    <div><dt>Available</dt><dd>Deployment amacı. Uygulama Software Center'da görünür, kullanıcı isterse kurar.</dd></div>
+    <div><dt>Bağımlılık <small>dependency</small></dt><dd>Bir uygulamadan önce kurulması gereken başka bir uygulama.</dd></div>
+    <div><dt>Bakım penceresi <small>maintenance window</small></dt><dd>Bir koleksiyonda zorunlu kurulumların ve yeniden başlatmaların yapılabileceği zaman aralığı.</dd></div>
+    <div><dt>BITS</dt><dd>Windows'un arka planda, ağı yormadan dosya indiren servisi. Kesilen indirmeye kaldığı yerden devam eder.</dd></div>
+    <div><dt>Boundary <small>sınır</small></dt><dd>Kurum ağındaki bir konum: IP alt ağı, IP aralığı, AD sitesi ya da IPv6 öneki.</dd></div>
+    <div><dt>Boundary group</dt><dd>Boundary'leri gruplayıp onlara site ve sunucu atayan yapı. İstemcinin en yakın DP'yi bulmasını sağlar.</dd></div>
+    <div><dt>BranchCache</dt><dd>Aynı alt ağdaki makinelerin indirdiklerini birbirleriyle paylaşmasını sağlayan Windows özelliği.</dd></div>
+    <div><dt>CAS <small>central administration site</small></dt><dd>Büyük kurumlarda birden fazla birincil siteyi yöneten üst site. İstemcileri doğrudan yönetmez.</dd></div>
+    <div><dt>CcmEval</dt><dd>İstemcinin sağlık kontrolünü yapan zamanlanmış görev. Bazı sorunları kendi onarır.</dd></div>
+    <div><dt>ccmcache</dt><dd>İstemcinin indirdiği kurulum dosyalarını tuttuğu klasör: C:\Windows\ccmcache.</dd></div>
+    <div><dt>Client notification</dt><dd>Konsoldan istemciye "hemen şunu yap" diyen hızlı kanal. Varsayılan port TCP 10123.</dd></div>
+    <div><dt>Client push</dt><dd>Site sunucusunun istemciyi bilgisayarlara uzaktan kurması.</dd></div>
+    <div><dt>Client Settings</dt><dd>Politika sıklığı, envanter, önbellek gibi istemci davranışlarını belirleyen ayarlar.</dd></div>
+    <div><dt>CMG <small>cloud management gateway</small></dt><dd>İnternetteki istemcilerin şirket ağına bağlanmadan yönetilmesini sağlayan bulut ağ geçidi.</dd></div>
+    <div><dt>CMPivot</dt><dd>İstemcilere gerçek zamanlı sorgu gönderip anında cevap almayı sağlayan araç.</dd></div>
+    <div><dt>CMTrace</dt><dd>SCCM loglarını okumak için kullanılan görüntüleyici. Hataları kırmızı, uyarıları sarı gösterir.</dd></div>
+    <div><dt>Co-management</dt><dd>Bir Windows cihazının aynı anda hem SCCM hem Intune ile yönetilmesi.</dd></div>
+    <div><dt>Company Portal</dt><dd>Intune'daki kullanıcı uygulaması. SCCM'deki Software Center'ın karşılığı.</dd></div>
+    <div><dt>Content library <small>içerik kütüphanesi</small></dt><dd>Site sunucusunda ve DP'lerde içeriğin tek kopya halinde saklandığı yapı.</dd></div>
+    <div><dt>DDR <small>discovery data record</small></dt><dd>Keşfedilen her bilgisayar ya da kullanıcı için oluşturulan kayıt.</dd></div>
+    <div><dt>Deadline <small>son tarih</small></dt><dd>Required bir deployment'ın en geç kurulacağı an.</dd></div>
+    <div><dt>Delivery Optimization</dt><dd>Windows'un eşler arası içerik paylaşım teknolojisi.</dd></div>
+    <div><dt>Deploy</dt><dd>Bir koleksiyona "bunu kur ya da kaldır" talimatını vermek. Dosyaları kopyalamak demek değildir.</dd></div>
+    <div><dt>Deployment type <small>dağıtım türü</small></dt><dd>Bir uygulamanın kurulum dosyası ve komutu. Bir uygulamada birden fazla olabilir.</dd></div>
+    <div><dt>Discovery <small>keşif</small></dt><dd>SCCM'in yönetebileceği cihaz ve kullanıcıları AD gibi kaynaklardan bulması.</dd></div>
+    <div><dt>Distribute content</dt><dd>Kurulum dosyalarını Distribution Point'lere kopyalamak.</dd></div>
+    <div><dt>DP <small>distribution point</small></dt><dd>İçeriğin (kurulum dosyaları, güncellemeler, imajlar) durduğu ve istemcilerin indirdiği sunucu rolü.</dd></div>
+    <div><dt>DP grubu <small>distribution point group</small></dt><dd>Birden çok DP'yi tek seferde yönetmek için oluşturulan grup.</dd></div>
+    <div><dt>Enhanced HTTP</dt><dd>PKI sertifikası olmadan istemci iletişimini güvenli hale getiren SCCM özelliği.</dd></div>
+    <div><dt>Envanter <small>inventory</small></dt><dd>İstemcinin donanım ve yazılım bilgilerini düzenli olarak merkeze göndermesi.</dd></div>
+    <div><dt>Fallback</dt><dd>İstemci kendi grubunda kaynak bulamayınca komşu ya da varsayılan gruba yönelmesi.</dd></div>
+    <div><dt>Heartbeat</dt><dd>İstemcinin "hâlâ buradayım" kaydını düzenli göndermesi.</dd></div>
+    <div><dt>Intune</dt><dd>Microsoft'un bulut tabanlı cihaz yönetim hizmeti.</dd></div>
+    <div><dt>Koleksiyon <small>collection</small></dt><dd>Cihaz ya da kullanıcılardan oluşan grup. Deployment'lar koleksiyonlara yapılır.</dd></div>
+    <div><dt>Limiting collection <small>sınırlayıcı koleksiyon</small></dt><dd>Bir koleksiyonun üyelerinin alınabileceği üst küme.</dd></div>
+    <div><dt>MDM</dt><dd>Mobile device management. Windows'ta yerleşik gelen ve Intune'un kullandığı yönetim protokolü.</dd></div>
+    <div><dt>MP <small>management point</small></dt><dd>İstemcilere politika ve servis konumu bilgisi veren, durum mesajlarını alan sunucu rolü.</dd></div>
+    <div><dt>Paket ve program <small>package and program</small></dt><dd>Eski usul dağıtım yöntemi. Paket dosyaları tutar, program çalıştırılacak komuttur.</dd></div>
+    <div><dt>Peer cache</dt><dd>Aynı boundary group'taki SCCM istemcilerinin içeriği birbirinden indirmesi.</dd></div>
+    <div><dt>PKI</dt><dd>Sertifika altyapısı. Sunucuların ve istemcilerin dijital kimlik kartlarını üretir.</dd></div>
+    <div><dt>Politika <small>policy</small></dt><dd>İstemciye ne yapacağını söyleyen talimat paketi. MP'den alınır.</dd></div>
+    <div><dt>Primary site <small>birincil site</small></dt><dd>İstemcileri doğrudan yöneten site türü.</dd></div>
+    <div><dt>Required</dt><dd>Deployment amacı. Uygulama belirlenen zamanda otomatik kurulur.</dd></div>
+    <div><dt>Requirement <small>gereksinim</small></dt><dd>Bir uygulamanın hangi makinelere kurulabileceğini belirleyen kural.</dd></div>
+    <div><dt>Revision <small>revizyon</small></dt><dd>Uygulamadaki her değişiklikle oluşan yeni sürüm kaydı.</dd></div>
+    <div><dt>Role-based administration</dt><dd>Konsolda kimin neyi görüp yapabileceğini belirleyen yetki sistemi.</dd></div>
+    <div><dt>Secondary site <small>ikincil site</small></dt><dd>Birincil sitenin altında, yavaş bağlantılı lokasyonlar için kurulan site.</dd></div>
+    <div><dt>Servis bulma <small>service location</small></dt><dd>İstemcinin MP, DP, SUP gibi sunucuları bulma süreci.</dd></div>
+    <div><dt>Site</dt><dd>Aynı yönetim altındaki sunucular ve istemcilerin bütünü.</dd></div>
+    <div><dt>Site kodu</dt><dd>Sitenin üç karakterlik kimliği, örneğin IST.</dd></div>
+    <div><dt>Site sistem rolü</dt><dd>Bir sunucunun site içinde üstlendiği görev: MP, DP, SUP gibi.</dd></div>
+    <div><dt>Site sunucusu</dt><dd>Sitenin ana sunucusu. İşleri yürüten bileşenler burada çalışır.</dd></div>
+    <div><dt>SMS Provider</dt><dd>Konsol ile veritabanı arasındaki ara katman. Konsol veriye bunun üzerinden ulaşır.</dd></div>
+    <div><dt>Software Center</dt><dd>Kullanıcının uygulamaları gördüğü ve kurduğu, istemciyle gelen uygulama.</dd></div>
+    <div><dt>State message <small>durum mesajı</small></dt><dd>İstemcinin yaptığı işin sonucunu bildiren küçük mesaj. Konsol durumları bunlardan hesaplanır.</dd></div>
+    <div><dt>SUP <small>software update point</small></dt><dd>WSUS ile çalışan, güncelleme kataloğunu sağlayan sunucu rolü.</dd></div>
+    <div><dt>Supersedence <small>yerine geçme</small></dt><dd>Yeni bir uygulama sürümünün eskisinin yerine geçmesi.</dd></div>
+    <div><dt>Task sequence</dt><dd>Sırayla çalışan adımlar listesi. Çoğunlukla işletim sistemi kurulumunda kullanılır.</dd></div>
+    <div><dt>User device affinity</dt><dd>Bir kullanıcının ana kullandığı cihazlarla ilişkilendirilmesi.</dd></div>
+    <div><dt>WMI</dt><dd>Windows'un yönetim bilgilerini tuttuğu ve sorgulattığı altyapı. SCCM istemcisi root\ccm ad alanını kullanır.</dd></div>
+    <div><dt>Workload</dt><dd>Co-management'ta yönetimi SCCM ile Intune arasında paylaştırılan iş alanı.</dd></div>
+    <div><dt>WSUS</dt><dd>Windows Server Update Services. SCCM'in güncelleme kataloğu için kullandığı Windows bileşeni.</dd></div>
+  </dl>
+</section>
+
+<section id="test" style="--c:var(--c7)">
+  <h2>Kendini dene</h2>
+  <p>Her soruda cevabı açmadan önce kendi cevabını düşün. Cevabın hangi bölüme dayandığını da bul.</p>
+
+  <details class="ex"><summary>1. Neden ajan merkeze soruyor da merkez ajana doğrudan komut göndermiyor?</summary>
+    <div class="answer"><p>Çünkü binlerce makinenin bir kısmı kapalıdır, bir kısmı güvenlik duvarı ya da NAT arkasındadır. Bağlantıyı ajanın başlatması daha güvenli, daha dayanıklı ve ölçeklenebilirdir. Acil durumlar için ayrı bir dürtme kanalı vardır (client notification). <em>Bölüm: Her ürünün ortak iskeleti.</em></p></div>
+  </details>
+
+  <details class="ex"><summary>2. Bir uygulamayı Required olarak deploy ettim. 10 dakika geçti, makinede hiçbir şey yok. Bozuk mu?</summary>
+    <div class="answer"><p>Büyük ihtimalle bozuk değil. Varsayılan politika sorgu aralığı 60 dakikadır. Ayrıca son tarih gelmemiş olabilir ya da makine bakım penceresi bekliyor olabilir. Hızlandırmak için istemcide Machine Policy eylemini tetikleyebilir ya da konsoldan client notification gönderebilirsin. <em>Bölümler: İstemci yakından, Deployment.</em></p></div>
+  </details>
+
+  <details class="ex"><summary>3. Uygulamayı deploy ettim ama içeriği hiçbir DP'ye dağıtmadım. Ne olur?</summary>
+    <div class="answer"><p>İstemci politikayı alır, uygulamayı kurması gerektiğini bilir, ama dosyayı indireceği bir kaynak bulamaz. Deployment "In Progress" ya da hata durumunda takılır. Monitoring › Distribution Status › Content Status ekranına bak ve içeriği uygun DP'lere dağıt. <em>Bölüm: Software Library.</em></p></div>
+  </details>
+
+  <details class="ex"><summary>4. Query kuralı doğru ama makine koleksiyonda görünmüyor. Ne olabilir?</summary>
+    <div class="answer"><p>Dört olası neden var: makine henüz keşfedilmemiştir (discovery), koleksiyon henüz güncellenmemiştir, makine sınırlayıcı koleksiyonun içinde değildir ya da bir Exclude kuralına takılmıştır. <em>Bölüm: Koleksiyonlar.</em></p></div>
+  </details>
+
+  <details class="ex"><summary>5. Monitoring'de bir cihaz "Unknown" görünüyor. Bu ne demek?</summary>
+    <div class="answer"><p>SCCM o cihazdan henüz durum mesajı almamış demektir. Makine kapalı olabilir, ağa bağlı olmayabilir, politikayı hâlâ almamış olabilir ya da istemci sağlıksız olabilir. Özetleme gecikmesi de etkili olabilir. Unknown bir hata kodu değildir, "bilgi yok" demektir. <em>Bölüm: Monitoring.</em></p></div>
+  </details>
+
+  <details class="ex"><summary>6. Her makinede bir kez çalışacak küçük bir temizlik scripti var. Uygulama mı yapmalıyım, paket mi?</summary>
+    <div class="answer"><p>Bir şey kurmayan, tek seferlik bir script için paket ve program daha uygundur, çünkü "kurulu mu?" sorusunun anlamı yoktur. Microsoft bu tür işler için konsoldaki Scripts özelliğini de önerir. <em>Bölüm: Software Library.</em></p></div>
+  </details>
+
+  <details class="ex"><summary>7. İzmir ofisindeki 60 makine aynı 3 GB'lık dosyayı İstanbul'daki DP'den indiriyor, hat tıkanıyor. Hangi kavramlar çözüm olabilir?</summary>
+    <div class="answer"><p>İzmir'in IP aralığını bir boundary group'a koyup o gruba yerel bir DP atamak. Ya da peer cache, BranchCache veya Delivery Optimization ile makinelerin dosyayı birbirinden almasını sağlamak. <em>Bölümler: Her ürünün ortak iskeleti (fikir 10), Administration.</em></p></div>
+  </details>
+
+  <details class="ex"><summary>8. İstemci hiç politika alamıyor. Ağ tarafında ilk neye bakarsın?</summary>
+    <div class="answer"><p>İstemcinin MP'yi bulabildiğine (servis bulma: AD ya da DNS) ve MP'nin adının çözülebildiğine bak. Sonra MP'ye giden HTTP 80 ya da HTTPS 443 portunun açık olduğundan emin ol. İstemcide <code>LocationServices.log</code> ve <code>CcmMessaging.log</code> bu iletişimi kaydeder. <em>Bölümler: Ağ ve iletişim temelleri, İstemci yakından.</em></p></div>
+  </details>
+
+  <details class="ex"><summary>9. Arkadaşın "Intune'da politikalar 8 saatte bir gelir, çok yavaş" diyor. Ne cevap verirsin?</summary>
+    <div class="answer"><p>8 saat, düzenli "yakalama" kontrolünün aralığıdır. Yeni bir politika atandığında Intune cihazı bildirimle check-in'e çağırır, bu yüzden değişiklikler genelde çok daha hızlı ulaşır. SCCM'deki 60 dakikalık politika sorgusu ile client notification ilişkisinin aynısı. <em>Bölüm: SCCM, Intune ve diğerleri.</em></p></div>
+  </details>
+</section>
+
+<section id="kaynaklar">
+  <h2>Kaynaklar</h2>
+  <p>Bu sayfa aşağıdaki Microsoft belgelerine dayanır. Bağlantıları açmak için internet gerekir. Sayfanın kendisi internetsiz çalışır.</p>
+  <ul>
+    <li><a href="https://learn.microsoft.com/configmgr/core/understand/introduction">What is Configuration Manager?</a></li>
+    <li><a href="https://learn.microsoft.com/uk-ua/mem/configmgr/core/understand/fundamentals-of-sites-and-hierarchies">Fundamentals of sites and hierarchies</a></li>
+    <li><a href="https://learn.microsoft.com/et-ee/mem/configmgr/core/plan-design/hierarchy/plan-for-site-system-servers-and-site-system-roles">Plan for site system servers and site system roles</a></li>
+    <li><a href="https://learn.microsoft.com/lt-lt/mem/configmgr/core/plan-design/hierarchy/communications-between-endpoints">Communications between endpoints</a></li>
+    <li><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/plan-design/hierarchy/ports">Ports used in Configuration Manager</a></li>
+    <li><a href="https://learn.microsoft.com/en-gb/intune/configmgr/core/plan-design/hierarchy/understand-how-clients-find-site-resources-and-services">How clients find site resources and services</a></li>
+    <li><a href="https://learn.microsoft.com/da-DK/mem/configmgr/core/servers/deploy/configure/define-site-boundaries-and-boundary-groups">Overview of boundaries and boundary groups</a></li>
+    <li><a href="https://learn.microsoft.com/et-ee/mem/configmgr/core/plan-design/hierarchy/fundamental-concepts-for-content-management">Fundamental concepts for content management</a></li>
+    <li><a href="https://learn.microsoft.com/en-us/intune/configmgr/core/servers/deploy/configure/deploy-and-manage-content">Deploy and manage content</a></li>
+    <li><a href="https://learn.microsoft.com/vi-VN/mem/configmgr/core/clients/deploy/about-client-settings">About client settings</a></li>
+    <li><a href="https://learn.microsoft.com/hi-in/intune/configmgr/core/clients/deploy/plan/client-installation-methods">Client installation methods</a></li>
+    <li><a href="https://learn.microsoft.com/fi-fi/mem/configmgr/core/clients/manage/monitor-clients">How to monitor clients</a></li>
+    <li><a href="https://learn.microsoft.com/ro-RO/mem/configmgr/core/clients/manage/client-health-checks">Client health checks</a></li>
+    <li><a href="https://learn.microsoft.com/en-US/MEM/configmgr/core/clients/manage/client-notification">Client notification</a></li>
+    <li><a href="https://learn.microsoft.com/lt-lt/mem/configmgr/core/servers/manage/admin-console">How to use the Configuration Manager console</a></li>
+    <li><a href="https://learn.microsoft.com/en-us/configmgr/core/clients/manage/collections/introduction-to-collections">Introduction to collections</a></li>
+    <li><a href="https://learn.microsoft.com/en-us/intune/configmgr/core/clients/manage/collections/create-collections">How to create collections</a></li>
+    <li><a href="https://learn.microsoft.com/configmgr/apps/understand/introduction-to-application-management">Introduction to application management</a></li>
+    <li><a href="https://learn.microsoft.com/lv-LV/mem/configmgr/apps/deploy-use/packages-and-programs">Packages and programs</a></li>
+    <li><a href="https://learn.microsoft.com/en-us/intune/configmgr/apps/deploy-use/deploy-applications">Deploy applications</a></li>
+    <li><a href="https://learn.microsoft.com/mem/configmgr/apps/understand/client-components-technical-reference">Understanding application deployment client components</a></li>
+    <li><a href="https://learn.microsoft.com/en-in/intune/configmgr/apps/deploy-use/monitor-applications-from-the-console">Monitor applications from the console</a></li>
+    <li><a href="https://learn.microsoft.com/fi-FI/intune/configmgr/core/servers/deploy/configure/about-discovery-methods">About discovery methods</a></li>
+    <li><a href="https://learn.microsoft.com/configmgr/comanage/overview">What is co-management?</a></li>
+    <li><a href="https://learn.microsoft.com/en-us/mem/intune-service/configuration/device-profile-troubleshoot">Intune: policy refresh intervals</a></li>
+  </ul>
+</section>
+
+</main>
+</div>
+
+<footer>Ekip içi eğitim belgesi. Bu sayfa tek bir dosyadır ve internet bağlantısı olmadan çalışır.</footer>
+
+<script>
+(function(){
+  /* ---------- Mimari diyagram ---------- */
+  var NODES = [
+    {id:'konsol',  x:30,  y:30,  t:'Konsol', s:'yönetici ekranı', c:'--c6'},
+    {id:'provider',x:30,  y:140, t:'SMS Provider', s:'konsol ile veri arası', c:'--c6'},
+    {id:'sql',     x:30,  y:250, t:'SQL veritabanı', s:'her şeyin kaydı', c:'--c6'},
+    {id:'site',    x:30,  y:360, t:'Site sunucusu', s:'sitenin beyni', c:'--c6'},
+    {id:'ad',      x:390, y:16,  t:'Active Directory', s:'ve DNS', c:'--c3'},
+    {id:'mp',      x:390, y:120, t:'Management Point', s:'MP, talimat panosu', c:'--c1'},
+    {id:'dp',      x:390, y:240, t:'Distribution Point', s:'DP, dosya deposu', c:'--c4'},
+    {id:'sup',     x:390, y:360, t:'Software Update Point', s:'SUP ve WSUS', c:'--c2'},
+    {id:'rapor',   x:390, y:480, t:'Reporting Services', s:'raporlama noktası', c:'--c6'},
+    {id:'client',  x:750, y:230, t:'İstemci bilgisayarlar', s:'ajan: CcmExec', c:'--c5', h:80},
+    {id:'msu',     x:750, y:440, t:'Microsoft Update', s:'internet', c:'--c3'}
+  ];
+  var W = 180, H = 56;
+  var EDGES = [
+    {a:'konsol', b:'provider', l:['WMI / RPC','135 + dinamik'], lx:120, ly:113},
+    {a:'provider', b:'sql', l:['SQL 1433'], lx:120, ly:223},
+    {a:'site', b:'sql', l:['SQL 1433'], lx:120, ly:333},
+    {a:'site', b:'mp', l:['SMB 445, RPC'], lx:300, ly:268},
+    {a:'site', b:'dp', l:['SMB 445, RPC','içerik kopyalama'], lx:300, ly:328},
+    {a:'site', b:'sup', l:['SMB 445, RPC'], lx:300, ly:388},
+    {a:'site', b:'ad', l:['LDAP: keşif'], lx:300, ly:205, p1:[210,372], p2:[390,62]},
+    {a:'mp', b:'sql', l:['SQL 1433'], lx:300, ly:213},
+    {a:'rapor', b:'sql', l:['SQL 1433'], lx:300, ly:398, p1:[390,505], p2:[210,292]},
+    {a:'client', b:'mp', l:['HTTP 80 / HTTPS 443','bildirim TCP 10123'], lx:660, ly:200},
+    {a:'client', b:'dp', l:['HTTP 80 / HTTPS 443','BITS ile indirme'], lx:660, ly:272},
+    {a:'client', b:'sup', l:['8530 / 8531','tarama'], lx:660, ly:345},
+    {a:'client', b:'ad', l:['LDAP / DNS','MP\'yi bulma'], lx:660, ly:152},
+    {a:'sup', b:'msu', l:['HTTPS 443','katalog eşitleme'], lx:660, ly:430}
+  ];
+  var INFO = {
+    konsol:{t:'Konsol', r:'Configuration Manager console',
+      what:'Yöneticinin her gün kullandığı arayüz. Uygulama oluşturma, koleksiyon hazırlama, deploy etme ve izleme işlerinin hepsi buradan yapılır. Kendisi veri tutmaz, SMS Provider üzerinden veritabanını okur ve yazar. Birden fazla bilgisayara kurulabilir.',
+      talk:'SMS Provider (RPC/WMI, port 135 + dinamik; yönetim servisi için HTTPS 443). Raporları Reporting Services noktası üzerinden gösterir. Uzaktan kontrol için istemcilere TCP 2701 ile bağlanır.',
+      like:'Genel müdürlükteki yönetim ekranı.',
+      other:'Çoğu üründe bir web yönetim portalı (Intune admin center gibi) bu görevi görür.'},
+    provider:{t:'SMS Provider', r:'Site system role',
+      what:'Konsol ile veritabanı arasındaki tercüman. Konsol, Configuration Manager PowerShell modülü ve otomasyon araçları veriye doğrudan SQL ile değil, bu katman üzerinden ulaşır.',
+      talk:'Konsoldan gelen istekleri alır, site veritabanına (SQL 1433) iletir.',
+      like:'Arşiv memuru: arşive kimse doğrudan girmez, memura sorar.',
+      other:'Birçok üründe bu görev bir API sunucusuna (REST API) karşılık gelir.'},
+    sql:{t:'SQL veritabanı', r:'Site database server',
+      what:'Sitenin bütün kaydı: cihazlar, kullanıcılar, koleksiyonlar, uygulamalar, deployment\'lar, envanter ve durum mesajları. Microsoft SQL Server üzerinde çalışır. Raporlar da bu veriden üretilir.',
+      talk:'Site sunucusu, SMS Provider, Management Point ve raporlama noktası buraya SQL (varsayılan TCP 1433) ile bağlanır.',
+      like:'Arşiv.',
+      other:'Her yönetim ürününün bir veritabanı vardır. Bulut ürünlerinde bu veritabanını sen görmezsin.'},
+    site:{t:'Site sunucusu', r:'Site server',
+      what:'Sitenin beyni. SMS Executive servisi altında çalışan bileşenler işleri yürütür: keşif yapar, içeriği DP\'lere dağıtır, istemcilerden gelen dosyaları işleyip veritabanına yazar, diğer rollere iş verir. Kurulumun yapıldığı sunucudur ve üç karakterlik site kodu burada belirlenir.',
+      talk:'SQL veritabanı (1433). Diğer site sistemleri: SMB 445 ve RPC. Active Directory: LDAP ile keşif.',
+      like:'Genel müdürlük ofisi.',
+      other:'Ana sunucu, yönetim sunucusu ya da "core server" gibi adlarla geçer.'},
+    ad:{t:'Active Directory ve DNS', r:'Kurumun kimlik dizini ve isim rehberi',
+      what:'SCCM bilgisayarları ve kullanıcıları buradan keşfeder. Site bilgisini AD\'ye yayınlayabilir. Etki alanındaki istemciler Management Point\'i buradan güvenle bulur. DNS hem isimleri IP adresine çevirir hem de MP için alternatif bir bulma yolu sunar. AD siteleri boundary olarak kullanılabilir.',
+      talk:'Site sunucusu (LDAP ile keşif) ve istemciler (servis bulma, isim çözme).',
+      like:'Personel rehberi ve şirket telefon defteri.',
+      other:'Bulut ürünlerinde bu görevi çoğunlukla Microsoft Entra ID gibi bulut kimlik dizinleri üstlenir.'},
+    mp:{t:'Management Point', r:'Site system role: MP',
+      what:'İstemcilerin ilk ve en sık konuştuğu sunucu. Politika verir (ne kurulacak, hangi ayarlar), servis konumu bilgisi verir (hangi DP, hangi SUP) ve istemciden gelen envanter ile durum mesajlarını kabul eder. Client notification kanalı da buradan geçer.',
+      talk:'İstemciler: HTTP 80 / HTTPS 443, bildirim için TCP 10123. Site veritabanı: SQL. Site sunucusu: SMB ve RPC.',
+      like:'Şubenin ilan panosu ve posta kutusu.',
+      other:'Başka ürünlerde "policy server", "check-in" ya da "management server" gibi adlarla geçer.'},
+    dp:{t:'Distribution Point', r:'Site system role: DP',
+      what:'Dosya deposu: uygulama kurulum dosyaları, paketler, güncellemeler, işletim sistemi ve önyükleme imajları burada durur. İstemciler dosyaları buradan indirir. Boundary group ayarlarına göre her istemci kendine en yakın DP\'ye yönlendirilir.',
+      talk:'İstemciler: HTTP 80 / HTTPS 443 (BITS ile). Site sunucusu içeriği SMB 445 ve RPC ile kopyalar.',
+      like:'Bölge deposu.',
+      other:'Başka ürünlerde "relay", "cache sunucusu" ya da "dağıtım sunucusu" gibi adlarla karşına çıkar.'},
+    sup:{t:'Software Update Point', r:'Site system role: SUP (WSUS ile)',
+      what:'Windows Server Update Services (WSUS) ile birlikte çalışır. Microsoft Update\'ten güncelleme kataloğunu (hangi güncellemeler var, hangi makineye uygun) eşitler. İstemciler bu kataloğa karşı tarama yapar. Güncelleme dosyalarının kendisi ise DP\'den iner.',
+      talk:'İstemciler: 8530/8531 ya da 80/443 ile tarama. Microsoft Update: HTTPS ile katalog eşitleme. Site sunucusu: SMB ve RPC.',
+      like:'Tedarikçi kataloğu: ne var, kime uygun?',
+      other:'Çoğu ürün güncelleme meta verisini kendi kataloğundan ya da doğrudan Microsoft\'tan alır.'},
+    rapor:{t:'Reporting Services', r:'Site system role: reporting services point',
+      what:'SQL Server Reporting Services ile çalışır. Yüzlerce hazır raporu konsolda Monitoring › Reporting altında sunar. Veriyi site veritabanından okur.',
+      talk:'Site veritabanı (SQL). Konsol raporları bu nokta üzerinden açar.',
+      like:'Muhasebe raporları.',
+      other:'Bazı ürünlerde raporlama Power BI ya da yerleşik panolarla yapılır.'},
+    client:{t:'İstemci bilgisayarlar', r:'Configuration Manager client (ajan)',
+      what:'Her yönetilen bilgisayardaki ajan. Servis adı SMS Agent Host (CcmExec.exe), klasörü C:\\Windows\\CCM. Varsayılan olarak 60 dakikada bir MP\'ye politika sorar, işleri yerelde yapar (algılar, indirir, kurar), sonucu bildirir. Software Center ve CcmEval sağlık kontrolü de onunla gelir.',
+      talk:'MP: politika ve durum (80/443, bildirim 10123). DP: içerik indirme (80/443). SUP: güncelleme taraması (8530/8531). AD ve DNS: MP\'yi bulma.',
+      like:'Şube müdürü: talimatı okur, uygular, rapor verir.',
+      other:'Her üründe bir ajan vardır. Intune\'da Windows\'un yerleşik MDM bileşeni ve Intune Management Extension.'},
+    msu:{t:'Microsoft Update', r:'İnternet',
+      what:'Microsoft\'un güncelleme hizmeti. SUP/WSUS güncelleme kataloğunu buradan eşitler. Güncelleme dosyaları da sunucu tarafında buradan indirilip DP\'lere konur. İstemciler normalde buraya doğrudan gitmez.',
+      talk:'Software Update Point (HTTPS ile eşitleme).',
+      like:'Tedarikçi.',
+      other:'Bulut tabanlı ürünlerde istemciler çoğu zaman doğrudan buradan indirir.'}
+  };
+
+  var svg = document.querySelector('#arch svg');
+  var gE = document.getElementById('edges'), gN = document.getElementById('nodes');
+  var NS = 'http://www.w3.org/2000/svg';
+  var byId = {};
+  NODES.forEach(function(n){ n.h = n.h || H; n.cx = n.x + W/2; n.cy = n.y + n.h/2; byId[n.id] = n; });
+
+  function anchor(n, toward){
+    // Kutunun kenarında, diğer kutuya bakan nokta
+    var dx = toward.cx - n.cx, dy = toward.cy - n.cy;
+    var sx = (W/2) / Math.abs(dx || 1e-6), sy = (n.h/2) / Math.abs(dy || 1e-6);
+    var s = Math.min(sx, sy);
+    return [n.cx + dx*s, n.cy + dy*s];
+  }
+  function el(tag, attrs, parent){
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  EDGES.forEach(function(e){
+    var A = byId[e.a], B = byId[e.b];
+    var p1 = e.p1 || anchor(A, B), p2 = e.p2 || anchor(B, A);
+    var g = el('g', {'class':'edge', 'data-a':e.a, 'data-b':e.b}, gE);
+    el('path', {d:'M'+p1[0]+' '+p1[1]+' L'+p2[0]+' '+p2[1]}, g);
+    var lg = el('g', {'class':'lbl'}, g);
+    var rect = el('rect', {rx:4, ry:4}, lg);
+    var lines = e.l, lh = 14, top = e.ly - (lines.length*lh)/2 + 11;
+    var maxw = 0;
+    lines.forEach(function(s, i){
+      var t = el('text', {x:e.lx, y: top + i*lh, 'text-anchor':'middle'}, lg);
+      t.textContent = s;
+      maxw = Math.max(maxw, s.length * 7);
+    });
+    rect.setAttribute('x', e.lx - maxw/2 - 6);
+    rect.setAttribute('y', e.ly - (lines.length*lh)/2 - 3);
+    rect.setAttribute('width', maxw + 12);
+    rect.setAttribute('height', lines.length*lh + 6);
+  });
+
+  NODES.forEach(function(n){
+    var g = el('g', {'class':'node', 'data-id':n.id, tabindex:'0', role:'button', 'aria-label': n.t + ', ' + n.s, style:'--nc:var(' + n.c + ')'}, gN);
+    el('rect', {x:n.x, y:n.y, width:W, height:n.h, rx:8, ry:8}, g);
+    var t1 = el('text', {x:n.cx, y:n.cy - 3, 'text-anchor':'middle', 'font-weight':'600'}, g); t1.textContent = n.t;
+    var t2 = el('text', {x:n.cx, y:n.cy + 14, 'text-anchor':'middle', 'class':'sub'}, g); t2.textContent = n.s;
+    g.addEventListener('click', function(){ select(n.id); });
+    g.addEventListener('keydown', function(ev){ if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(n.id); } });
+  });
+
+  var info = document.getElementById('info');
+  var arch = document.getElementById('arch');
+  function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+  function select(id){
+    var near = {};
+    gE.querySelectorAll('.edge').forEach(function(e){
+      var hot = e.getAttribute('data-a') === id || e.getAttribute('data-b') === id;
+      e.classList.toggle('hot', hot);
+      if (hot) { near[e.getAttribute('data-a')] = 1; near[e.getAttribute('data-b')] = 1; }
+    });
+    // Etkin çizgileri öne al ki etiketler kapanmasın
+    gE.querySelectorAll('.edge.hot').forEach(function(e){ gE.appendChild(e); });
+    gN.querySelectorAll('.node').forEach(function(n){
+      var nid = n.getAttribute('data-id');
+      n.classList.toggle('on', nid === id);
+      n.classList.toggle('near', !!near[nid]);
+      n.setAttribute('aria-pressed', nid === id ? 'true' : 'false');
+    });
+    arch.classList.add('dimmed');
+    var d = INFO[id], n = byId[id];
+    info.style.setProperty('--nc', 'var(' + n.c + ')');
+    info.innerHTML = '<h4>' + esc(d.t) + '</h4><p class="role">' + esc(d.r) + '</p>' +
+      '<dl><div><dt>Ne yapar?</dt><dd>' + esc(d.what) + '</dd></div>' +
+      '<div><dt>Kiminle konuşur?</dt><dd>' + esc(d.talk) + '</dd></div>' +
+      '<div><dt>Zincir market benzetmesi</dt><dd>' + esc(d.like) + '</dd></div>' +
+      '<div><dt>Başka ürünlerde</dt><dd>' + esc(d.other) + '</dd></div></dl>';
+  }
+  select('client');
+
+  /* ---------- Günlük çizelge ---------- */
+  var bar = document.getElementById('daybar');
+  for (var h = 0; h <= 24; h++) {
+    var t = document.createElement('span');
+    t.className = 'tick'; t.style.left = (h/24*100) + '%';
+    bar.appendChild(t);
+  }
+  var ev = document.createElement('span');
+  ev.className = 'eval'; ev.style.left = (0.5/24*100) + '%'; ev.title = 'CcmEval sağlık kontrolü';
+  bar.appendChild(ev);
+
+  /* ---------- Sözlük araması ---------- */
+  var q = document.getElementById('glq');
+  var items = Array.prototype.slice.call(document.querySelectorAll('#gloss > div'));
+  var cnt = document.getElementById('glcount');
+  function norm(s){ return s.toLocaleLowerCase('tr-TR'); }
+  function filt(){
+    var term = norm(q.value.trim()), shown = 0;
+    items.forEach(function(it){ var ok = !term || norm(it.textContent).indexOf(term) > -1; it.hidden = !ok; if (ok) shown++; });
+    cnt.textContent = shown + ' / ' + items.length + ' terim';
+  }
+  q.addEventListener('input', filt); filt();
+
+  /* ---------- Kopyala düğmeleri ---------- */
+  document.querySelectorAll('.ps').forEach(function(box){
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'copy'; b.textContent = 'Kopyala';
+    b.addEventListener('click', function(){
+      var text = box.querySelector('code').innerText;
+      var done = function(){ b.textContent = 'Kopyalandı'; setTimeout(function(){ b.textContent = 'Kopyala'; }, 1600); };
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, function(){ fb(text); done(); }); }
+      else { fb(text); done(); }
+    });
+    box.appendChild(b);
+  });
+  function fb(text){
+    var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch(e) {} document.body.removeChild(ta);
+  }
+
+  /* ---------- İçindekiler ---------- */
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+  var map = {}; links.forEach(function(a){ map[a.getAttribute('href').slice(1)] = a; });
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (e.isIntersecting && map[e.target.id]) { links.forEach(function(a){ a.classList.remove('active'); }); map[e.target.id].classList.add('active'); }
+      });
+    }, {rootMargin:'-15% 0px -75% 0px'});
+    Object.keys(map).forEach(function(id){ var s = document.getElementById(id); if (s) obs.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>
