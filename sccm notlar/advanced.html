@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Makine dairesi: SCCM'in iç işleyişi (advanced)</title>
+<meta name="description" content="Configuration Manager'ın görünmeyen yarısı: inbox'lar, thread'ler, SQL, istemci motoru, içerik kütüphanesi, OSD ve bakım tuzakları. Microsoft kaynaklı ileri seviye rehber.">
+<style>
+:root{
+  --paper:#EDF0EF;
+  --surface:#FFFFFF;
+  --ink:#121B24;
+  --muted:#55606B;
+  --rule:#CBD3D8;
+  --soft:#E3E8EA;
+
+  --deep:#14283A;      /* başlık bandı: SQL laciverti */
+  --deep-2:#1B344A;
+  --deep-ink:#E6EDF3;
+  --deep-muted:#9DB1C3;
+  --deep-rule:#2D4A63;
+
+  --red:#B42335;
+  --amber:#A86B0C;
+  --teal:#0F8277;
+  --indigo:#5146C7;
+  --blue:#1F6FD1;
+
+  /* veri türü renkleri (başlık şemasında) */
+  --t-state:#3CC2B3;
+  --t-hinv:#9C94F5;
+  --t-ddr:#6AA8F5;
+  --t-status:#E9B44C;
+  --t-pivot:#EE7AA6;
+
+  --ps:#012456; --ps-ink:#EEF2F7; --ps-comment:#8DB4E2;
+  --sql:#1E2B38; --sql-ink:#E8EEF3; --sql-comment:#8FA6BA;
+
+  --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --cond:"Bahnschrift","Segoe UI Semibold","Arial Narrow",var(--sans);
+  --mono:"Cascadia Mono",Consolas,"Courier New",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --paper:#11171D; --surface:#182129; --ink:#E6ECF1; --muted:#A2AEBA; --rule:#2E3A46; --soft:#212C37;
+    --deep:#0E1D2B; --deep-2:#152A3D; --deep-rule:#284560;
+    --red:#EE6A7A; --amber:#E3A73F; --teal:#3CC2B3; --indigo:#8E86F0; --blue:#5C9CF0;
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-padding-top:24px}
+@media (prefers-reduced-motion: no-preference){ html{scroll-behavior:smooth} }
+body{margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans); font-size:17px; line-height:1.62; -webkit-font-smoothing:antialiased}
+a{color:inherit; text-decoration-thickness:1px; text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--blue); outline-offset:2px; border-radius:2px}
+code,.mono{font-family:var(--mono); font-size:.86em}
+p code, li code, td code, dd code, .callout code{background:var(--soft); padding:.08em .35em; border-radius:3px; overflow-wrap:anywhere}
+h1,h2,h3,h4{font-family:var(--cond); font-stretch:87.5%; line-height:1.12; margin:0}
+h2{font-size:2.15rem; font-weight:600; letter-spacing:-.005em; margin:0 0 .5rem}
+h3{font-size:1.42rem; font-weight:600; margin:2.2rem 0 .5rem}
+h4{font-size:1.08rem; font-weight:600; margin:1.4rem 0 .3rem}
+p{margin:.55rem 0 .9rem}
+ul,ol{padding-left:1.25rem; margin:.4rem 0 1rem}
+li{margin:.28rem 0}
+.small{font-size:.875rem}
+.muted{color:var(--muted)}
+.ref{font-size:.74em; vertical-align:.32em; text-decoration:none; color:var(--muted); font-family:var(--mono); white-space:nowrap; padding:0 1px}
+.ref:hover{color:var(--ink); text-decoration:underline}
+
+/* ---------- Başlık bandı ---------- */
+.hero{background:var(--deep); color:var(--deep-ink); padding:48px clamp(20px,5vw,64px) 40px; border-bottom:1px solid var(--deep-rule)}
+.hero-in{max-width:1240px; margin:0 auto}
+.hero-top{display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:40px; align-items:end}
+.hero h1{font-size:clamp(3rem,8vw,6.2rem); font-weight:700; letter-spacing:-.025em; line-height:.92; margin:0 0 14px}
+.hero h1 span{display:block; font-family:var(--mono); font-stretch:normal; font-weight:400; font-size:.2em; letter-spacing:0; color:var(--deep-muted); margin-bottom:14px; line-height:1.2}
+.hero .lead{font-size:1.14rem; max-width:52ch; margin:0 0 6px; color:var(--deep-ink)}
+.hero .meta{color:var(--deep-muted); font-size:.92rem; max-width:62ch; margin:10px 0 0}
+.hero a{color:var(--deep-ink)}
+@media (max-width:900px){ .hero-top{grid-template-columns:1fr; gap:12px} }
+
+/* ---------- Veri yolculuğu şeması ---------- */
+.tracer{margin-top:34px; border-top:1px solid var(--deep-rule); padding-top:22px}
+.tr-head{display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:8px 24px; margin-bottom:14px}
+.tr-head h2{font-size:1.5rem; color:var(--deep-ink); margin:0}
+.tr-head p{margin:0; color:var(--deep-muted); font-size:.92rem}
+.chips{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px}
+.chip{--c:var(--t-state); font:500 .92rem var(--sans); color:var(--deep-ink); background:transparent; border:1px solid var(--deep-rule); border-radius:999px; padding:7px 14px 7px 12px; cursor:pointer; display:inline-flex; align-items:center; gap:8px}
+.chip::before{content:""; width:10px; height:10px; border-radius:50%; background:var(--c); flex:none}
+.chip:hover{border-color:var(--deep-muted)}
+.chip[aria-pressed="true"]{background:var(--deep-2); border-color:var(--c); box-shadow:inset 0 0 0 1px var(--c)}
+.chip .ext{font-family:var(--mono); font-size:.78rem; color:var(--deep-muted)}
+.route{list-style:none; margin:0; padding:0; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:0; counter-reset:st}
+.st{--c:var(--t-state); position:relative; padding:0 10px 0 0; counter-increment:st}
+.st-bar{position:relative; height:28px; margin-bottom:10px}
+.st-bar::before{content:""; position:absolute; left:0; right:0; top:13px; height:2px; background:var(--deep-rule)}
+.st:last-child .st-bar::before{right:auto; width:28px}
+.st-dot{position:absolute; left:0; top:0; width:28px; height:28px; border-radius:50%; background:var(--deep); border:2px solid var(--deep-rule); display:grid; place-items:center; font:700 .8rem var(--cond); color:var(--deep-muted)}
+.st-dot::before{content:counter(st)}
+.st.lit .st-bar::before{background:var(--c)}
+.st.lit .st-dot{border-color:var(--c); background:var(--c); color:var(--deep)}
+.st.opt .st-dot{border-style:dashed}
+.st.opt.lit .st-dot{background:var(--deep); color:var(--c); border-style:dashed}
+.st-where{font-size:.8rem; color:var(--deep-muted); margin:0}
+.st-title{font-family:var(--cond); font-stretch:87.5%; font-weight:600; font-size:1.12rem; margin:1px 0 6px; line-height:1.15}
+.st-path{font-family:var(--mono); font-size:.8rem; line-height:1.4; color:var(--deep-ink); background:rgba(255,255,255,.05); border:1px solid var(--deep-rule); border-radius:4px; padding:5px 7px; margin:0 0 6px; overflow-wrap:anywhere}
+.st-log{display:inline-block; font-family:var(--mono); font-size:.78rem; color:var(--c); margin:0 0 6px}
+.st-note{font-size:.84rem; line-height:1.45; color:var(--deep-muted); margin:0}
+.st.opt .st-title::after{content:" (uzak MP ise)"; font-family:var(--sans); font-weight:400; font-size:.78rem; color:var(--deep-muted)}
+@media (prefers-reduced-motion: no-preference){
+  .st .st-bar::before, .st .st-dot{transition:background-color .25s ease, border-color .25s ease, color .25s ease}
+}
+.tr-foot{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16px; align-items:start; margin-top:20px; padding:14px 16px; background:var(--deep-2); border-radius:6px; border-left:4px solid var(--t-state)}
+.tr-foot p{margin:0; font-size:.95rem}
+.tr-foot b{font-family:var(--cond); font-stretch:87.5%; font-weight:600; font-size:1.02rem}
+.tr-foot a{white-space:nowrap; font-size:.92rem}
+@media (max-width:1100px){
+  .route{grid-auto-flow:row; grid-auto-columns:auto; gap:0}
+  .st{display:grid; grid-template-columns:28px minmax(0,1fr); column-gap:14px; padding:0 0 16px}
+  .st-bar{grid-row:1 / span 5; height:auto; margin:0}
+  .st-bar::before{left:13px; right:auto; top:28px; bottom:-16px; width:2px; height:auto}
+  .st:last-child .st-bar::before{display:none}
+  .st-where,.st-title,.st-path,.st-log,.st-note{grid-column:2}
+  .tr-foot{grid-template-columns:1fr}
+}
+
+/* ---------- Yerleşim ---------- */
+.layout{display:grid; grid-template-columns:232px minmax(0,1fr); gap:56px; max-width:1240px; margin:0 auto; padding:48px clamp(20px,4vw,48px) 96px}
+nav.toc{position:sticky; top:24px; align-self:start; max-height:calc(100vh - 48px); overflow:auto; font-size:.92rem}
+nav.toc p{font-family:var(--cond); font-stretch:87.5%; font-weight:600; font-size:1.08rem; margin:0 0 8px}
+nav.toc ol{list-style:none; padding:0; margin:0}
+nav.toc li{margin:0}
+nav.toc a{display:block; padding:4px 10px; border-left:3px solid transparent; text-decoration:none; color:var(--muted)}
+nav.toc a:hover{color:var(--ink)}
+nav.toc a.active{color:var(--ink); border-left-color:var(--ink); font-weight:500}
+nav.toc .part{margin-top:12px; padding:0 10px; font-size:.78rem; color:var(--muted)}
+main{min-width:0; max-width:880px}
+main > section{padding-top:8px; margin-bottom:64px}
+main > section > .intro{font-size:1.08rem; max-width:68ch}
+@media (max-width:1000px){
+  .layout{grid-template-columns:1fr; gap:24px}
+  nav.toc{position:static; max-height:none; border:1px solid var(--rule); background:var(--surface); padding:14px; border-radius:6px}
+  nav.toc ol{columns:2; column-gap:16px}
+}
+@media (max-width:560px){ nav.toc ol{columns:1} }
+
+/* ---------- Okuma işaretleri ---------- */
+.legend{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:18px 0}
+.legend div{background:var(--surface); border:1px solid var(--rule); border-radius:6px; padding:12px 14px; font-size:.92rem}
+.legend b{display:block; font-family:var(--cond); font-stretch:87.5%; font-size:1.02rem; margin-bottom:2px}
+.tag{display:inline-block; font:600 .72rem/1.5 var(--sans); padding:1px 7px; border-radius:3px; vertical-align:.12em; white-space:nowrap}
+.tag.ms{background:#DCE8F8; color:#0F4C97}
+.tag.blog{background:#E4E1FA; color:#3B3299}
+.tag.qa{background:#DDEFEC; color:#0B5E56}
+.tag.com{background:#F4E7CF; color:#7A4E07}
+.tag.ok{background:#F8DADE; color:#8E1A2A}
+@media (prefers-color-scheme: dark){
+  .tag.ms{background:#1D3557; color:#B7D2F5}
+  .tag.blog{background:#2B2860; color:#CBC6FA}
+  .tag.qa{background:#123E3A; color:#A7E3DA}
+  .tag.com{background:#4A3612; color:#F2D49A}
+  .tag.ok{background:#4E1D25; color:#F6B9C2}
+}
+
+/* ---------- Bilgi kutuları ---------- */
+.callout{border-left:4px solid var(--rule); background:var(--surface); padding:12px 16px; margin:18px 0; border-radius:0 6px 6px 0}
+.callout > b:first-child{display:block; font-family:var(--cond); font-stretch:87.5%; font-weight:600; font-size:1.06rem; margin-bottom:2px}
+.callout p:last-child{margin-bottom:0}
+.callout p:first-of-type{margin-top:2px}
+.callout.warn{border-left-color:var(--red)}
+.callout.warn > b:first-child{color:var(--red)}
+.callout.gem{border-left-color:var(--amber)}
+.callout.gem > b:first-child{color:var(--amber)}
+.callout.note{border-left-color:var(--teal)}
+
+/* ---------- Tablolar ---------- */
+.tbl{overflow-x:auto; margin:16px 0 20px; border:1px solid var(--rule); border-radius:6px; background:var(--surface)}
+table{border-collapse:collapse; width:100%; font-size:.92rem}
+th,td{text-align:left; vertical-align:top; padding:9px 12px; border-bottom:1px solid var(--rule)}
+th{font-family:var(--cond); font-stretch:87.5%; font-weight:600; font-size:.98rem; background:var(--soft); white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td code{font-size:.82em; overflow-wrap:normal; word-break:normal}
+td.num{font-family:var(--mono); font-size:.86rem; white-space:nowrap}
+.tbl.wide table{min-width:680px}
+
+/* ---------- Kod blokları ---------- */
+.code{position:relative; margin:14px 0 20px}
+.code pre{margin:0; padding:16px 18px; border-radius:6px; overflow-x:auto; font-family:var(--mono); font-size:.84rem; line-height:1.55; tab-size:2}
+.code.ps pre{background:var(--ps); color:var(--ps-ink)}
+.code.sql pre{background:var(--sql); color:var(--sql-ink)}
+.code .c{color:var(--ps-comment)}
+.code.sql .c{color:var(--sql-comment)}
+.code .lbl{position:absolute; top:-10px; left:12px; font:600 .72rem var(--sans); background:var(--paper); color:var(--muted); padding:0 6px; border-radius:3px}
+.copy{position:absolute; top:8px; right:8px; font:500 .78rem var(--sans); color:#fff; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.28); border-radius:4px; padding:4px 10px; cursor:pointer}
+.copy:hover{background:rgba(255,255,255,.22)}
+.code.ok-step pre{box-shadow:inset 4px 0 0 var(--red)}
+
+/* CMTrace tarzı log satırları */
+.log{font-family:var(--mono); font-size:.8rem; line-height:1.45; background:var(--surface); border:1px solid var(--rule); border-radius:6px; overflow:hidden; margin:14px 0 20px}
+.log div{padding:5px 12px; border-bottom:1px solid var(--soft); overflow-wrap:anywhere; color:#1b1b1b; background:#fff}
+.log div:last-child{border-bottom:0}
+.log .w{background:#FAEFA2}
+.log .e{background:#F6C6C6}
+.log .h{background:#EEF3F7; color:#3E4A59; font-family:var(--sans); font-size:.78rem}
+
+/* ---------- İçerik kütüphanesi diyagramı ---------- */
+.clib{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:28px; margin:18px 0 10px}
+.clib .box{position:relative; background:var(--surface); border:1px solid var(--rule); border-radius:6px; padding:12px 14px 14px}
+.clib .box + .box::before{content:""; position:absolute; left:-24px; top:42px; width:20px; height:2px; background:var(--muted)}
+.clib .box + .box::after{content:""; position:absolute; left:-8px; top:38px; border:5px solid transparent; border-left:7px solid var(--muted)}
+.clib h4{margin:0 0 2px; font-size:1.12rem}
+.clib .sub{font-size:.82rem; color:var(--muted); margin:0 0 8px}
+.clib pre{margin:0; font-family:var(--mono); font-size:.76rem; line-height:1.5; background:var(--soft); border-radius:4px; padding:8px 10px; overflow-x:auto; white-space:pre}
+.clib .hl{background:rgba(168,107,12,.18); border-radius:2px}
+@media (max-width:820px){
+  .clib{grid-template-columns:1fr; gap:22px}
+  .clib .box + .box::before{left:28px; top:-18px; width:2px; height:14px}
+  .clib .box + .box::after{left:24px; top:-8px; border:5px solid transparent; border-top:7px solid var(--muted)}
+}
+
+/* ---------- Diğer bileşenler ---------- */
+.kv{display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 18px; margin:12px 0 18px; font-size:.94rem}
+.kv dt{font-family:var(--mono); font-size:.84rem; padding-top:2px}
+.kv dd{margin:0}
+@media (max-width:700px){ .kv{grid-template-columns:minmax(0,1fr); gap:2px 0} .kv dt{overflow-wrap:anywhere; margin-top:8px} }
+.facts{list-style:none; padding:0; margin:18px 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px}
+.facts li{margin:0; background:var(--surface); border:1px solid var(--rule); border-top:3px solid var(--amber); border-radius:6px; padding:12px 14px 12px; font-size:.95rem}
+.facts li a.go{display:inline-block; margin-top:6px; font-size:.85rem; color:var(--muted)}
+.find{display:flex; gap:10px; align-items:center; margin:12px 0 6px}
+.find input{flex:1; font:inherit; font-size:.95rem; padding:8px 12px; border:1px solid var(--rule); border-radius:6px; background:var(--surface); color:var(--ink)}
+.find span{font-size:.85rem; color:var(--muted); white-space:nowrap}
+.sources ol{padding-left:2.2rem; font-size:.92rem}
+.sources li{margin:.45rem 0; scroll-margin-top:24px}
+.sources li:target{background:rgba(168,107,12,.14); border-radius:4px}
+.sources .tag{margin-right:6px}
+.endnote{margin-top:48px; padding-top:16px; border-top:1px solid var(--rule); font-size:.9rem; color:var(--muted)}
+hr.sep{border:0; border-top:1px solid var(--rule); margin:36px 0}
+
+@media print{
+  .hero{background:none; color:#000}
+  nav.toc,.copy,.find,.chips{display:none}
+  .layout{display:block; padding:0}
+  main{max-width:none}
+}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="hero-top">
+      <h1><span>advanced.html, Configuration Manager current branch</span>Makine dairesi</h1>
+      <div>
+        <p class="lead">Uygulama dağıtmayı, koleksiyon kurmayı, detection method yazmayı biliyorsun. Bu sayfa düğmeye bastıktan sonra olanlarla ilgili: veri hangi klasörde bekler, hangi thread onu alır, hangi tabloya yazılır ve nerede tıkanır.</p>
+        <p class="meta">Her iddia Microsoft Learn, Microsoft destek makaleleri ya da Microsoft mühendislerinin bloglarına dayanıyor; topluluktan gelen bilgi ayrıca işaretli. Intune, co-management ve tenant attach bilinçli olarak kapsam dışında. Bu sayfa internet bağlantısı olmadan çalışır.</p>
+      </div>
+    </div>
+
+    <div class="tracer" id="tracer">
+      <div class="tr-head">
+        <h2>Bir veri parçasının yolculuğu</h2>
+        <p>Bir veri türü seç: istemciden SQL'e kadar her durağın klasörünü ve logunu gösterir.</p>
+      </div>
+      <div class="chips" role="group" aria-label="Veri türü">
+        <button class="chip" type="button" data-t="state" style="--c:var(--t-state)" aria-pressed="true">Durum mesajı <span class="ext">.SMX</span></button>
+        <button class="chip" type="button" data-t="hinv" style="--c:var(--t-hinv)" aria-pressed="false">Donanım envanteri <span class="ext">.MIF</span></button>
+        <button class="chip" type="button" data-t="ddr" style="--c:var(--t-ddr)" aria-pressed="false">Heartbeat <span class="ext">.DDR</span></button>
+        <button class="chip" type="button" data-t="status" style="--c:var(--t-status)" aria-pressed="false">Status mesajı <span class="ext">.SVF</span></button>
+        <button class="chip" type="button" data-t="pivot" style="--c:var(--t-pivot)" aria-pressed="false">CMPivot sonucu <span class="ext">hızlı kanal</span></button>
+      </div>
+      <ol class="route" id="route" aria-live="polite"></ol>
+      <div class="tr-foot" id="trfoot"></div>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="İçindekiler">
+    <p>İçindekiler</p>
+    <ol>
+      <li><a href="#okuma">Okuma notu</a></li>
+      <li class="part">Sunucu tarafı</li>
+      <li><a href="#site">Site sunucusunun içi</a></li>
+      <li><a href="#db">Veritabanı katmanı</a></li>
+      <li><a href="#coll">Koleksiyon motoru</a></li>
+      <li class="part">İstemci tarafı</li>
+      <li><a href="#client">İstemci motoru</a></li>
+      <li><a href="#fast">Hızlı kanal ve CMPivot</a></li>
+      <li class="part">İçerik ve dağıtım</li>
+      <li><a href="#content">İçerik motoru</a></li>
+      <li><a href="#sum">Güncellemeler ölçekte</a></li>
+      <li><a href="#osd">OSD derinliği</a></li>
+      <li class="part">Dayanıklılık</li>
+      <li><a href="#backup">Yedek ve kurtarma</a></li>
+      <li><a href="#ha">Yüksek erişilebilirlik ve hiyerarşi</a></li>
+      <li><a href="#servicing">Updates and Servicing'in içi</a></li>
+      <li><a href="#filters">Durum filtre kuralları</a></li>
+      <li class="part">Başvuru</li>
+      <li><a href="#tools">Araç çantası</a></li>
+      <li><a href="#logs">Log haritası</a></li>
+      <li><a href="#facts">Biliyor muydun?</a></li>
+      <li><a href="#scale">Ölçek sayıları</a></li>
+      <li><a href="#kaynak">Kaynaklar</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+<section id="okuma">
+  <h2>Okuma notu</h2>
+  <p class="intro">Bu sayfa bir başvuru metni. Baştan sona okunabilir ama asıl kullanımı bir sorun çıktığında ilgili bölüme atlamak. Her bölüm "nasıl çalışır" ile başlar, "nerede bozulur" ile devam eder ve "neye bakılır" ile biter.</p>
+  <div class="legend">
+    <div><b><span class="tag ms">MS Learn</span> <span class="tag ms">MS Support</span></b>Microsoft'un resmi belgeleri ve destek makaleleri. Ana kaynak.</div>
+    <div><b><span class="tag blog">MS blog</span></b>Microsoft mühendislerinin Tech Community ya da arşivlenmiş TechNet blogları. Resmi belge kadar bağlayıcı değil ama içeriden bilgi.</div>
+    <div><b><span class="tag qa">MS Q&amp;A</span></b>Microsoft Q&amp;A'da Microsoft çalışanının verdiği yanıt. Değerli ama belgeye girmemiş olabilir.</div>
+    <div><b><span class="tag com">Topluluk</span></b>Microsoft dışı kaynak ya da forum. Doğrulanmadan üretimde kullanılmamalı.</div>
+    <div><b><span class="tag ok">Onaylı adım</span></b>Sistemde bir şeyi değiştiren komut. Önce lab, sonra değişiklik kaydı, sonra üretim.</div>
+  </div>
+  <p>Kaynak numaraları köşeli parantez içinde, sayfanın sonundaki <a href="#kaynak">Kaynaklar</a> listesine bağlı. Bazı iç ayrıntılar (klasör adları, eski log adları) Microsoft'un eski sürüm belgelerinden geliyor; mantık değişmediği için yer aldılar ama yanlarına not düşüldü.</p>
+  <div class="callout warn">
+    <b>Genel kural</b>
+    <p>Site veritabanındaki tablolara doğrudan yazma, inbox klasörlerinden dosya silme ya da servisleri işlem ortasında yeniden başlatma gibi adımlar desteklenmez veya yalnızca Microsoft Destek yönlendirdiğinde yapılır. Aşağıda bu tür bir adım geçiyorsa yanında açıkça belirtildi.</p>
+  </div>
+</section>
+
+<section id="site">
+  <h2>Site sunucusunun içi</h2>
+  <p class="intro">Site sunucusu özünde bir dosya kuyruğu makinesi. <code>SMS_EXECUTIVE</code> servisi (smsexec.exe) onlarca bileşeni thread olarak barındırır ve bu thread'lerin çoğu birbirleriyle konuşmak için <code>inboxes\</code> altındaki klasörlere dosya bırakır. SQL tarafındaki değişiklikler bile <code>SMS_DATABASE_NOTIFICATION_MONITOR</code> (SMSDBMon) aracılığıyla bir inbox'a boş bir tetik dosyası olarak düşer.<a class="ref" href="#k4">[4]</a> Bu yüzden "hangi klasör, hangi thread, hangi log" üçlüsünü bilmek, site tarafındaki sorunların yarısını çözer.</p>
+
+  <h3>Dosya kuyruğu mimarisi</h3>
+  <p>Bir istemci veri gönderdiğinde yönetim noktası (MP) bunu türüne göre bir dosyaya çevirir. MP site sunucusundaysa dosya doğrudan ilgili inbox'a düşer. MP uzaktaysa önce MP'nin kendi <code>MP\OUTBOXES</code> klasörüne yazılır ve <code>SMS_FILE_DISPATCH_MANAGER</code> (MPFDM) onu SMB üzerinden site sunucusuna taşır. Veritabanını güncellemek her zaman site sunucusunun işidir.<a class="ref" href="#k3">[3]</a></p>
+  <div class="tbl wide">
+    <table>
+      <colgroup><col style="width:31%"><col style="width:23%"><col style="width:30%"><col style="width:16%"></colgroup>
+      <thead><tr><th>Klasör (inboxes\ altında)</th><th>Sahibi olan thread</th><th>Birikiyorsa ne anlama gelir</th><th>Log</th></tr></thead>
+      <tbody>
+        <tr><td><code>auth\<wbr>statesys.box\<wbr>incoming</code></td><td>SMS_<wbr>STATE_<wbr>SYSTEM</td><td>Normalde dosyalar burada kalmaz; kalıyorsa işleme ya da SQL tarafı yavaş.<a class="ref" href="#k24">[24]</a></td><td><code>statesys.log</code></td></tr>
+        <tr><td><code>auth\<wbr>statesys.box\<wbr>corrupt</code></td><td>SMS_<wbr>STATE_<wbr>SYSTEM</td><td>İşlenemeyen .SMX dosyaları buraya taşınır.<a class="ref" href="#k46">[46]</a> <span class="tag com">Topluluk</span></td><td><code>statesys.log</code></td></tr>
+        <tr><td><code>auth\<wbr>dataldr.box</code> ve <code>\<wbr>process</code></td><td>SMS_<wbr>INVENTORY_<wbr>DATA_<wbr>LOADER</td><td><code>process</code> altında birikme çoğunlukla veritabanına erişim ya da SQL yapılandırma sorunu.<a class="ref" href="#k23">[23]</a><a class="ref" href="#k47">[47]</a></td><td><code>dataldr.log</code></td></tr>
+        <tr><td><code>auth\<wbr>dataldr.box\<wbr>BADMIFS\<wbr>&lt;neden&gt;</code></td><td>SMS_<wbr>INVENTORY_<wbr>DATA_<wbr>LOADER</td><td>Reddedilen envanter raporları; alt klasörün adı reddetme nedeni.<a class="ref" href="#k21">[21]</a></td><td><code>dataldr.log</code></td></tr>
+        <tr><td><code>auth\<wbr>ddm.box</code> ve <code>\<wbr>userddrsonly</code></td><td>SMS_<wbr>DISCOVERY_<wbr>DATA_<wbr>MANAGER</td><td>Keşif kayıtları (DDR) işlenemiyor; en sık neden gerçek zamanlı antivirüs taraması ve disk.<a class="ref" href="#k43">[43]</a></td><td><code>ddm.log</code></td></tr>
+        <tr><td><code>statmgr.box\<wbr>statmsgs</code></td><td>SMS_<wbr>STATUS_<wbr>MANAGER</td><td>Status Manager çok fazla mesaj işliyor ya da takıldı.<a class="ref" href="#k47">[47]</a> <span class="tag com">Topluluk, 2007</span></td><td><code>statmgr.log</code></td></tr>
+        <tr><td><code>hman.box</code> ve <code>\<wbr>CFD</code></td><td>SMS_<wbr>HIERARCHY_<wbr>MANAGER</td><td>Site kontrol değişiklikleri ve Updates and Servicing manifestleri burada.<a class="ref" href="#k4">[4]</a></td><td><code>hman.log</code></td></tr>
+        <tr><td><code>Smsbkup.box</code></td><td>SMS_<wbr>SITE_<wbr>BACKUP</td><td>Yedek kontrol dosyası ve isteğe bağlı <code>AfterBackup.bat</code> burada yaşar.<a class="ref" href="#k31">[31]</a></td><td><code>smsbkup.log</code></td></tr>
+        <tr><td><code>rcm.box</code></td><td>SMS_<wbr>REPLICATION_<wbr>CONFIGURATION_<wbr>MONITOR</td><td>Siteler arası replikasyonun ilk kurulumundaki BCP dosyaları.<a class="ref" href="#k18">[18]</a></td><td><code>rcmctrl.log</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Birikmeyi gözle aramak yerine say. Aşağıdaki betik sadece okur; hiçbir dosyaya dokunmaz.</p>
+  <div class="code ps"><span class="lbl">PowerShell, site sunucusunda</span><pre><span class="c"># Kurulum klasörünü kendi ortamına göre düzelt</span>
+$cm = 'C:\Program Files\Microsoft Configuration Manager'
+$kutular = 'auth\statesys.box\incoming','auth\statesys.box\corrupt',
+           'auth\dataldr.box','auth\dataldr.box\process','auth\dataldr.box\BADMIFS',
+           'auth\ddm.box','statmgr.box\statmsgs','hman.box'
+foreach ($k in $kutular) {
+  $yol = Join-Path $cm "inboxes\$k"
+  if (Test-Path $yol) {
+    $d = Get-ChildItem $yol -File -Recurse -ErrorAction SilentlyContinue
+    [pscustomobject]@{
+      Kutu     = $k
+      Dosya    = $d.Count
+      EnEski   = ($d | Sort-Object LastWriteTime | Select-Object -First 1).LastWriteTime
+    }
+  }
+}</pre></div>
+
+  <h3>Uzak MP'nin gizli vergisi: MPFDM ve gecikme</h3>
+  <p>Microsoft'un destek mühendislerinden birinin yazısına göre MPFDM her dosya için SMB üzerinden yaklaşık 15 gidiş-dönüş yapar. Yani taşıma hızı bant genişliğine değil, gecikmeye (latency) bağlıdır.<a class="ref" href="#k3">[3]</a> <span class="tag blog">MS blog</span></p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>MP ile site sunucusu arası gecikme</th><th>MPFDM'nin taşıyabildiği</th></tr></thead>
+      <tbody>
+        <tr><td>1 ms'nin altında</td><td class="num">≈ 450 dosya/dk</td></tr>
+        <tr><td>86 ms</td><td class="num">≈ 28 dosya/dk</td></tr>
+        <tr><td>100 ms civarı, 12.000 durum mesajı</td><td class="num">en az 200 dk</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Aynı yazıda, MP giden kutularında milyonlarca dosyaya ve aylarca eskiye ulaşan birikmelerle açılan destek vakalarından bahsediliyor. En çok biriken tür durum mesajları (<code>statemsg.box</code>). MPFDM.log kaynak ve hedef yolunu açıkça yazar, bu yüzden satıra bakınca dosyanın nereden nereye gittiği görülür:</p>
+  <div class="log" aria-label="MPFDM.log örneği">
+    <div class="h">MPFDM.log (temsili satır, yol ve dosya adları örnek)</div>
+    <div>~Moved file E:\SMS\MP\OUTBOXES\statemsg.box\AB12CDEF.SMX to \\SITESRV\SMS_PS1\inboxes\auth\statesys.box\incoming\AB12CDEF.SMX.</div>
+  </div>
+  <p>Gecikme yüksekse ConfigMgr tarafında yapılabilecek pek bir şey yoktur; asıl çözüm istemcileri site sunucusuna yakın bir MP'ye yönlendirmektir. Birikmiş kuyruğu bir kerelik boşaltmak için yazıda çok iş parçacıklı robocopy ile taşıma öneriliyor:<a class="ref" href="#k3">[3]</a></p>
+  <div class="code ps ok-step"><span class="lbl">Onaylı adım: kuyruğu elle taşımak</span><pre><span class="c"># Yalnızca durum mesajı (.SMX) birikmesi için, değişiklik kaydı ile.</span>
+<span class="c"># /mov kaynaktaki dosyayı siler; hedef paylaşım SMS_&lt;SiteKodu&gt;.</span>
+robocopy "&lt;MP kurulum klasörü&gt;\MP\OUTBOXES\statemsg.box" `
+         "\\&lt;SiteSunucusu&gt;\SMS_&lt;SiteKodu&gt;\inboxes\auth\statesys.box\incoming" *.smx /mov /mt:16</pre></div>
+  <div class="callout gem">
+    <b>Tasarım dersi</b>
+    <p>Uzak bir MP, istemciye yakın olduğu için hızlı görünür ama verinin site sunucusuna ulaşma maliyetini gizler. Şubeye MP koymadan önce MP ile site sunucusu arasındaki gecikmeyi ölç; içerik için DP, veri toplama için merkezdeki MP genellikle doğru ayrımdır.</p>
+  </div>
+
+  <h3>Bozuk dosyalar: corrupt ve BADMIFS</h3>
+  <p>Envanter yükleyicisi (dataldr) işleyemediği raporu silmez; nedenine göre adlandırılmış bir alt klasöre taşır ve gerekirse istemciden tam envanter (resync) ister.<a class="ref" href="#k21">[21]</a> <span class="tag blog">MS blog, 2014</span> Bir Microsoft blog yazısında BADMIFS'e düşen dosyaların zamanla görülmesinin normal olduğu, istemciden tam envanter istendiği için çoğu zaman sorun belirtisi olmadığı vurgulanır.<a class="ref" href="#k54">[54]</a></p>
+  <div class="tbl wide">
+    <table>
+      <colgroup><col style="width:24%"><col style="width:76%"></colgroup>
+      <thead><tr><th>BADMIFS alt klasörü</th><th>Ne olmuştur</th></tr></thead>
+      <tbody>
+        <tr><td><code>DeltaMismatch</code></td><td>Gelen delta rapor, veritabanındaki son sürümle uyuşmuyor (arada bir delta kaybolmuş). 2107'den beri hemen resync istenmiyor; ayrıntı aşağıda.</td></tr>
+        <tr><td><code>ExceedSizeLimit</code></td><td>MIF, izin verilen boyutu aşmış. Sınır kayıt defterinde: <code>HKLM\<wbr>Software\<wbr>Microsoft\<wbr>SMS\<wbr>Components\<wbr>SMS_<wbr>INVENTORY_<wbr>DATA_<wbr>LOADER</code> altında <code>Max MIF Size</code>.</td></tr>
+        <tr><td><code>NonExistentRow</code></td><td>Delta, veritabanında karşılığı olmayan bir satırı güncellemeye çalışmış.</td></tr>
+        <tr><td><code>Outdated</code></td><td>Daha yeni bir rapor zaten işlenmiş; bu rapor eski kalmış.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout gem">
+    <b>2107 ile gelen sessiz değişiklik</b>
+    <p>Bir Microsoft çalışanının Q&amp;A yanıtına göre 2107'den itibaren delta uyuşmazlığı anında resync isteği üretmiyor. Rapor önce <code>dataldr.box\ToProcessMIFS\DeltaMismatch</code> klasörüne alınıyor ve en fazla üç gün bekliyor. Eksik delta bu sürede gelirse bekleyen rapor da işleniyor; gelmezse üç günün sonunda siliniyor ve istemci için resync isteniyor. Bu süreyi değiştiren bir ayar olmadığı da aynı kişi tarafından belirtilmiş.<a class="ref" href="#k22">[22]</a> <span class="tag qa">MS Q&amp;A</span></p>
+    <p>Pratik sonucu: "envanter üç gündür güncellenmiyor" şikayeti bazen bir arıza değil, bu bekleme penceresidir.</p>
+  </div>
+  <p>Durum mesajları için benzer bir yer <code>statesys.box\corrupt</code>. Component Status'ta "State Message Processing Thread #0 ... moving to corrupt directory" benzeri hatalar görülür. Toplulukta BADMIFS ve corrupt klasörlerinin genellikle kendi hâline bırakılabileceği, önemli olanın eğilim (birikmenin artıp artmadığı) olduğu söylenir.<a class="ref" href="#k46">[46]</a> <span class="tag com">Topluluk</span></p>
+
+  <h3>Kuyruğu tıkayan sessiz nedenler</h3>
+  <ul>
+    <li><b>Gerçek zamanlı antivirüs.</b> Microsoft'un DDR birikmesi yazısına göre en yaygın neden; site sunucusunda doğru AV dışlamaları şart.<a class="ref" href="#k43">[43]</a> <span class="tag blog">MS blog</span></li>
+    <li><b>SQL Server'da global "no count" seçeneği.</b> Bu seçenek açıksa ConfigMgr satır sayısını doğru alamaz; envanter şema genişletme döngüsünü tamamlayamaz, MIF dosyaları <code>dataldr.box\process</code> altında birikir ve smsexec.exe sürekli yüksek CPU kullanır. Seçenek varsayılan olarak kapalıdır ve Microsoft onu açık hâliyle test etmemiştir.<a class="ref" href="#k23">[23]</a> <span class="tag ms">MS Support</span></li>
+    <li><b>Uzak MP ile yüksek gecikme.</b> Yukarıdaki MPFDM hesabı.<a class="ref" href="#k3">[3]</a></li>
+  </ul>
+</section>
+
+<section id="db">
+  <h2>Veritabanı katmanı</h2>
+  <p class="intro">Konsoldaki her ekran, her rapor ve her REST çağrısı sonunda aynı SQL veritabanına iner. Bu katmanı tanımak iki şey kazandırır: raporu doğru yerden yazmak ve "konsol neden bunu gösteriyor" sorusunu kaynağında yanıtlamak.</p>
+
+  <h3>Tablo değil, view: desteklenen okuma yolu</h3>
+  <p>Rapor ve sorgular için desteklenen yol SQL view'lardır. Şeması değişebilen veriler (envanter gibi) için kurulum, view'ları yeniden oluşturan saklı yordamlar da yaratır; şema değiştiğinde view'lar bunlarla tazelenir.<a class="ref" href="#k55">[55]</a> İsimlendirme bir kez öğrenilince geri kalanı tahmin edilebilir:<a class="ref" href="#k35">[35]</a><a class="ref" href="#k57">[57]</a></p>
+  <dl class="kv">
+    <dt>v_R_&lt;tür&gt;</dt><dd>Keşif verisinin tekil özellikleri. Örnek: <code>v_R_System</code>.</dd>
+    <dt>v_RA_&lt;tür&gt;_&lt;özellik&gt;</dt><dd>WMI'daki dizi özellikleri ayrı view olarak tutulur ve yalnızca iki sütunu vardır: <code>ResourceID</code> ve değer. Örnek: <code>v_RA_System_IPAddresses</code>.</dd>
+    <dt>v_GS_&lt;grup&gt;</dt><dd>Güncel donanım envanteri. Örnek: <code>v_GS_WORKSTATION_STATUS</code>.</dd>
+    <dt>v_HS_&lt;grup&gt;</dt><dd>Aynı grubun geçmişi.</dd>
+  </dl>
+  <p>Hepsi <code>ResourceID</code> üzerinden birleşir. Envanter genişletilebildiği için bir sitenin <code>v_GS_</code> view'ları başka bir sitenin view'larından farklı olabilir.<a class="ref" href="#k57">[57]</a></p>
+  <div class="code sql"><span class="lbl">SQL, salt okunur</span><pre><span class="c">-- Son donanım taraması 14 günden eski olan istemciler</span>
+SELECT s.Netbios_Name0  AS Makine,
+       ws.LastHWScan    AS SonDonanimTaramasi
+FROM   v_R_System s
+LEFT JOIN v_GS_WORKSTATION_STATUS ws ON ws.ResourceID = s.ResourceID
+WHERE  s.Client0 = 1
+  AND (ws.LastHWScan IS NULL OR ws.LastHWScan &lt; DATEADD(day,-14,GETDATE()))
+ORDER BY ws.LastHWScan;</pre></div>
+
+  <h3>AdminService: SMS Provider'ın REST yüzü</h3>
+  <p>SMS Provider, WMI'nın yanında OData v4 tabanlı bir REST API de sunar. İki rota vardır: WMI sınıflarına doğrudan erişen <code>/AdminService/wmi/</code> ve sürümlü uç noktalar sunan <code>/AdminService/v1.0/</code>. Konsolun bazı yeni bölümleri de bu API'yi kullanır; Power BI gibi araçlar ona bir OData beslemesi gibi bağlanabilir.<a class="ref" href="#k7">[7]</a> <span class="tag ms">MS Learn</span></p>
+  <div class="code ps"><span class="lbl">PowerShell, salt okunur</span><pre>$p = 'https://&lt;SMSProvider-FQDN&gt;/AdminService'
+
+<span class="c"># WMI rotası: adı "All" ile başlayan koleksiyonlar</span>
+Invoke-RestMethod "$p/wmi/SMS_Collection?`$filter=startswith(Name,'All') eq true" -UseDefaultCredentials |
+  Select-Object -ExpandProperty value | Select-Object CollectionID, Name, MemberCount
+
+<span class="c"># v1.0 rotası: bir cihazın üye olduğu koleksiyonlar</span>
+Invoke-RestMethod "$p/v1.0/Device(16777220)/ResourceCollectionMembership?`$expand=Collection" -UseDefaultCredentials</pre></div>
+  <p class="small muted">PowerShell'de <code>$filter</code> ve <code>$expand</code> içindeki dolar işareti ters tırnakla kaçırılmalı, yoksa değişken sanılır. Sorun çıkarsa SMS Provider sunucusundaki <code>adminservice.log</code> ilk bakılacak yer.</p>
+
+  <h3>Siteler arası veritabanı replikasyonu (DRS)</h3>
+  <p>Hiyerarşide (CAS ve birden fazla primary) siteler, verinin türüne göre farklı yollarla eşitlenir. Global veri (yönetici tarafından oluşturulan nesneler) tüm sitelere, site verisi (istemcilerden gelen operasyonel veri) üst siteye akar. Bu akış SQL Server change tracking ve SQL Service Broker (varsayılan TCP 4022) üzerinden yürür; yeni bir site ilk kez başlatılırken veri BCP dosyalarıyla taşınır.<a class="ref" href="#k17">[17]</a><a class="ref" href="#k18">[18]</a></p>
+  <ul>
+    <li>Replikasyon bağlantısı ardışık hatalardan sonra önce "degraded", daha fazla hatadan sonra "failed" olarak işaretlenir. Konsoldaki <b>Replication Link Analyzer</b> bu durumda ilk araçtır.</li>
+    <li>İçerik ve bazı veriler hâlâ dosya tabanlı yoldan (Sender ve Despooler) gider. Sender'ın varsayılan eşzamanlılığı tüm siteler için 5, site başına 3'tür.<a class="ref" href="#k26">[26]</a></li>
+    <li>Change tracking saklama süresi beş gündür. Microsoft'un yedekleme sıklığı önerisi de bu sayıdan gelir; ayrıntısı <a href="#backup">Yedek ve kurtarma</a> bölümünde.<a class="ref" href="#k31">[31]</a></li>
+  </ul>
+
+  <h3>Yönetim noktası için veritabanı replikası</h3>
+  <p>Çok büyük bir primary sitede MP'lerin site veritabanını sorgulama yükü, MP'ye kendi SQL replikasını vererek azaltılabilir. Microsoft'un anlattığı yapı:<a class="ref" href="#k16">[16]</a> <span class="tag ms">MS Learn</span></p>
+  <ul>
+    <li>Site veritabanı SQL transactional replication ile yayımlanır; replika sunucusu pull subscription ile yaklaşık beş dakikada bir eşitlenir.</li>
+    <li>Yayın tarafı Microsoft'un verdiği saklı yordamla, replika tarafındaki sertifika ise yine Microsoft'un betiğiyle hazırlanır. Sertifika replika sunucusunun Trusted People deposuna konur.</li>
+    <li>Replika kullanan MP'lerde bazı kullanıcı odaklı senaryolar (Software Center'daki kullanıcıya yönelik dağıtımlar) desteklenmez.</li>
+    <li>Site sürüm yükseltmesinden önce replikalar devre dışı bırakılır ve sonra yeniden yapılandırılır. Bunu unutmak, yükseltme sonrası MP'lerin eski şemaya bakmasına yol açar.</li>
+  </ul>
+
+  <h3>Bakım görevlerinin ince ayarları</h3>
+  <p>Varsayılan değerlerin bir kısmı şaşırtıcıdır. Tablo Microsoft'un bakım görevleri başvurusundan.<a class="ref" href="#k30">[30]</a> <span class="tag ms">MS Learn</span></p>
+  <div class="tbl wide">
+    <table>
+      <colgroup><col style="width:28%"><col style="width:20%"><col style="width:52%"></colgroup>
+      <thead><tr><th>Görev</th><th>Varsayılan</th><th>Dikkat edilecek nokta</th></tr></thead>
+      <tbody>
+        <tr><td>Rebuild Indexes</td><td>Hiçbir site türünde etkin değil</td><td>%10'dan fazla parçalanmış indeksleri ele alır: %30'un altındakileri yeniden düzenler (reorganize), üstündekileri yeniden oluşturur (rebuild).</td></tr>
+        <tr><td>Backup Site Server</td><td>Belgedeki tabloya göre CAS'ta etkin, primary'de etkin değil</td><td>Primary sitede görevi açıp açmadığını kontrol et; açılmadıysa yerleşik yedek alınmıyordur.</td></tr>
+        <tr><td>Clear Undiscovered Clients (eski adı Clear Install Flag)</td><td>Etkin değil, 21 gün</td><td>Süre heartbeat aralığından (varsayılan 7 gün) uzun olmalı, yoksa istemciler gereksiz yere yeniden kurulur.</td></tr>
+        <tr><td>Delete Aged Discovery Data</td><td>Primary'de etkin</td><td>Bir sitede silinen veri diğer sitelere de replike olur.</td></tr>
+        <tr><td>Delete Inactive Client Discovery Data</td><td>Etkin değil</td><td>Açarsan heartbeat takviminden uzun aralıkla çalıştır; hiyerarşideki tüm sitelerden siler.</td></tr>
+        <tr><td>Delete Obsolete Client Discovery Data</td><td>Etkin değil</td><td>Aynı kural: heartbeat aralığından uzun olmalı ki istemci "obsolete" durumunu doğru düzeltebilsin.</td></tr>
+        <tr><td>Delete Aged Log Data</td><td>Her sitede günlük</td><td>CAS ve primary'de 30 günden eski sorun giderme verisini siler. SQL Express kullanan secondary sitede günlük çalışıp yedi günü aşanı silmeli.</td></tr>
+        <tr><td>Delete Aged Status Messages</td><td>CAS ve primary'de etkin</td><td>Neyin ne kadar tutulacağını görevin kendisi değil, durum filtre kurallarındaki saklama ayarları belirler.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Görevlerin gerçekte ne zaman çalıştığını ve ne kadar sürdüğünü konsol göstermez. Bir Microsoft blog yazısında <code>smsdbmon.log</code> ve <code>SQLTaskStatus</code> tablosuna bakılması, hiyerarşi güncellemesi sırasında bakım görevlerinin çalışmamasının sağlanması öneriliyor.<a class="ref" href="#k60">[60]</a> <span class="tag blog">MS blog</span></p>
+  <div class="code sql"><span class="lbl">SQL, salt okunur</span><pre><span class="c">-- Bakım görevlerinin son çalışma bilgisi</span>
+SELECT * FROM SQLTaskStatus;</pre></div>
+</section>
+
+<section id="coll">
+  <h2>Koleksiyon motoru</h2>
+  <p class="intro">Koleksiyon kurmayı biliyorsun; burada konu, üyelik hesabının içeride nasıl yapıldığı. Koleksiyonlar yavaşladığında sorun nadiren tek bir sorgudur, çoğu zaman değerlendirme grafiğinin şeklidir.</p>
+
+  <h3>Dört thread türü</h3>
+  <p>Koleksiyon değerlendiricisi işi dört tür thread'e böler:<a class="ref" href="#k28">[28]</a> <span class="tag ms">MS Learn</span></p>
+  <dl class="kv">
+    <dt>Primary</dt><dd>Zamanlanmış güncellemeler.</dd>
+    <dt>Auxiliary</dt><dd>Bağımlı koleksiyonu olan bir koleksiyonun elle güncellenmesi.</dd>
+    <dt>Single</dt><dd>Bağımlısı olmayan bir koleksiyonun elle güncellenmesi.</dd>
+    <dt>Express</dt><dd>Artımlı (incremental) güncellemeler.</dd>
+  </dl>
+  <p>Elle tetiklenen değerlendirme en yüksek önceliği alır. Ayrıca <b>All Systems</b> ile <b>All Users and User Groups</b> her gün saat 04:00'te tam değerlendirmeden geçer ve bu, tam grafik üzerinden bağımlı koleksiyonları tetikler.<a class="ref" href="#k28">[28]</a></p>
+
+  <h3>Bir koleksiyon nasıl hesaplanır</h3>
+  <p>Her koleksiyon için sıra sabittir:<a class="ref" href="#k28">[28]</a></p>
+  <ol>
+    <li>Koleksiyon sorgusu çalıştırılır.</li>
+    <li>Doğrudan üyeler eklenir.</li>
+    <li>Include koleksiyonlarının üyeleri eklenir.</li>
+    <li>Sonuç, limiting collection ile mantıksal VE'den geçer.</li>
+    <li>Exclude koleksiyonlarının üyeleri çıkarılır.</li>
+    <li>Doğrudan ve include sonucu, exclude sonucuyla karşılaştırılır.</li>
+    <li>Değişiklikler veritabanına yazılır.</li>
+    <li>Bağımlı koleksiyonlar (bununla sınırlananlar ya da include/exclude ile ona başvuranlar) tetiklenir.</li>
+  </ol>
+
+  <h3>Değerlendirme grafiği ve budama</h3>
+  <p>Değerlendirme başında, hedef koleksiyondaki bir değişiklikten etkilenebilecek tüm koleksiyonlarla bir grafik kurulur. Değerlendirici grafikte ilerlerken <b>değişmeyen dalları budar</b>: başvurulan koleksiyon değişmediyse, ona bağlı olanlar o turda hiç değerlendirilmez.<a class="ref" href="#k28">[28]</a></p>
+  <div class="callout gem">
+    <b>Şaşırtıcı sonuç</b>
+    <p>Microsoft'un örneğinde bir sunucuya DNS rolü kuruluyor. "DNS Servers" koleksiyonu tam değerlendirmede güncellenmiyor, çünkü limiting collection'ı değişmemiş; değişiklik ancak bir sonraki artımlı turda yakalanıyor. Yani "tam güncelleme her şeyi günceller" varsayımı yanlış. Microsoft da en iyi uygulamalarda tüm koleksiyonları güncellemek için tam değerlendirmeye güvenilmemesini söylüyor.<a class="ref" href="#k28">[28]</a><a class="ref" href="#k29">[29]</a></p>
+  </div>
+
+  <h3>Artımlı güncelleme aslında nasıl çalışır</h3>
+  <p>İlgili tablolarda veri değiştiğinde bir SQL trigger <code>CollectionNotifications</code> tablosuna satır ekler. Artımlı tur geldiğinde (varsayılan beş dakikada bir) değişen her kaynak kimliği, artımlı güncellemesi açık koleksiyonların sorgusuyla VE'lenir. Bu, makine başına bir sorgu demektir.<a class="ref" href="#k28">[28]</a></p>
+  <ul>
+    <li>Grafikte yalnızca artımlı güncellemesi açık olan koleksiyonlar yer alır. Limiting collection artımlı değilse onun mevcut üyeliği kullanılır.</li>
+    <li>Sorgu sonradan gelen bir veriye dayanıyorsa (örneğin donanım envanteri), kaynak ancak zamanlanmış tam güncellemede eklenir ya da çıkarılır.</li>
+  </ul>
+
+  <h3>Ölçek kuralları</h3>
+  <ul>
+    <li><b>200 sınırı.</b> Artımlı güncellemesi açık koleksiyon sayısını 200 civarında tutmak önerilir; kesin sayı koleksiyon sayısına, değişim sıklığına, istemci sayısına ve kuralların karmaşıklığına bağlıdır. Artımlı tur, kendi aralığından uzun sürüyorsa sayıyı azalt ya da aralığı büyüt.<a class="ref" href="#k29">[29]</a></li>
+    <li><b>CAS üyelik hesaplamaz.</b> Büyük ağaçları CAS'tan elle değerlendirmek ve yavaş giden bir isteği tekrar tekrar göndermek önerilmez; thread yinelenen istekleri düşürür ve kaçan turları kuyruğa alır.<a class="ref" href="#k29">[29]</a></li>
+    <li><b>Include/exclude bedava değil.</b> Kolay ama performans maliyeti yüksekse aynı mantık WQL ile yazılabilir. Koleksiyon üyeliği <code>SMS_CM_RES_COLL_&lt;KoleksiyonID&gt;</code> sınıfında durur:<a class="ref" href="#k29">[29]</a></li>
+  </ul>
+  <div class="code sql"><span class="lbl">WQL, include ve exclude karşılığı</span><pre><span class="c">-- Include yerine</span>
+select * from SMS_R_System where SMS_R_System.ResourceId in
+  (select ResourceID from SMS_CM_RES_COLL_PS10003F)
+
+<span class="c">-- Exclude yerine</span>
+select * from SMS_R_System where SMS_R_System.ResourceId not in
+  (select ResourceID from SMS_CM_RES_COLL_PS10003F)</pre></div>
+
+  <h3>Ne kadar sürdüğünü görmek</h3>
+  <p>Eskiden ayrı bir araç olan Collection Evaluation Viewer, 2010 sürümünden beri konsolun içinde.<a class="ref" href="#k29">[29]</a> Yönetim içgörülerinden (Management Insights) biri, son artımlı yenilemesi 30 saniyeyi aşan koleksiyonları işaretler.<a class="ref" href="#k48">[48]</a> İçgörüler haftalık yeniden değerlendirilir ve logu site sunucusundaki <code>SMS_DataEngine.log</code>'dur.<a class="ref" href="#k56">[56]</a> Doğrudan SQL'den bakmak istersen Microsoft'un verdiği sorgunun sadeleştirilmiş hâli:<a class="ref" href="#k29">[29]</a></p>
+  <div class="code sql"><span class="lbl">SQL, salt okunur</span><pre><span class="c">-- En yavaş artımlı koleksiyonlar (saniye)</span>
+SELECT TOP 25
+       g.CollectionName,
+       g.SiteID                                   AS CollectionID,
+       DATEDIFF(ms, l.IncrementalEvaluationStartTime,
+                    l.LastIncrementalRefreshTime) / 1000.0 AS Saniye,
+       l.IncrementalMemberChanges,
+       l.LastIncrementalRefreshTime
+FROM   dbo.Collections_G g
+JOIN   dbo.Collections_L l ON l.CollectionID = g.CollectionID
+JOIN   v_Collection v      ON v.CollectionID = g.SiteID
+WHERE  l.IncrementalEvaluationStartTime IS NOT NULL
+  AND  l.LastIncrementalRefreshTime     IS NOT NULL
+  AND  v.RefreshType IN (4, 6)
+ORDER BY Saniye DESC;</pre></div>
+  <p class="small muted"><code>RefreshType</code> 4 yalnızca artımlı, 6 artımlı ve zamanlanmış demektir. Koleksiyon değerlendiricisinin oluşturma, değiştirme ve silme kayıtları <code>colleval.log</code>'da.<a class="ref" href="#k28">[28]</a></p>
+</section>
+
+<section id="client">
+  <h2>İstemci motoru</h2>
+  <p class="intro">İstemci, SCCM'in en kalabalık parçası ve en az görülen parçası. İçeride üç şeyi bilmek çoğu gizemi çözer: politikanın istenen ve uygulanan hâli ayrı yerlerde durur, durum mesajları gönderilmeden önce WMI'da bekler ve istemcinin kimliği birkaç dosya ile bir sertifika deposundan ibarettir.</p>
+
+  <h3>Politika: istenen ile uygulanan ayrı yerlerde</h3>
+  <p>Politika ajanı WMI üzerinde üç katmanla çalışır. İstemci MP'ye ilk kez ulaşmadan önceki varsayılanlar <code>defaultmachine</code> altında, MP'den gelen ve yerel ayarlar <code>requestedconfig</code> altında durur. Ajan bunları birleştirip sonuç politikayı <code>actualconfig</code> altına yazar. Kullanıcı politikaları aynı yapıyı kullanıcının SID'iyle adlandırılmış bir ad alanında tekrarlar.<a class="ref" href="#k34">[34]</a> <span class="tag ms">MS SDK, eski sürüm</span></p>
+  <dl class="kv">
+    <dt>root\ccm\policy\defaultmachine\requestedconfig</dt><dd>Kurulumla gelen varsayılanlar.</dd>
+    <dt>root\ccm\policy\machine\requestedconfig</dt><dd>MP'den indirilen ve yerel olarak istenen politika.</dd>
+    <dt>root\ccm\policy\machine\actualconfig</dt><dd>İstemcinin gerçekten uyguladığı sonuç.</dd>
+    <dt>root\ccm\policy\&lt;SID&gt;\…</dt><dd>Aynı üçlü, kullanıcı için.</dd>
+  </dl>
+  <p>"Ayarı değiştirdim ama istemci eski değeri kullanıyor" durumunda soru şudur: değer <code>requestedconfig</code>'e geldi mi (indirme sorunu, <code>PolicyAgent.log</code>), yoksa geldi ama <code>actualconfig</code>'e yansımadı mı (değerlendirme sorunu, <code>PolicyEvaluator.log</code>)?<a class="ref" href="#k44">[44]</a></p>
+  <div class="code ps"><span class="lbl">PowerShell, istemcide, salt okunur</span><pre><span class="c"># İstemcinin gerçekten uyguladığı ayar sınıflarını listele</span>
+Get-CimClass -Namespace root\ccm\policy\machine\actualconfig |
+  Where-Object CimClassName -like 'CCM_*Config' | Select-Object CimClassName
+
+<span class="c"># Örnek: yazılım güncelleme istemci ayarlarının uygulanan hâli</span>
+Get-CimInstance -Namespace root\ccm\policy\machine\actualconfig `
+                -ClassName CCM_SoftwareUpdatesClientConfig | Format-List *</pre></div>
+  <p><b>Policy Spy</b> aynı yapıyı sekmelerle gösterir: Actual, Requested, Default ve Events (en fazla 200 olay). Yönetici olarak çalıştırılmazsa "There is no client installed on this machine ... 80041003" hatası verir; bu bir istemci arızası değil, yetki eksikliğidir. Menüdeki <b>Reset Policy</b>, varsayılan olmayan tüm politikaları kaldırır, sitenin politika çerezlerini sıfırlar ve makine atamalarını yeniden ister. <code>PolicySpy.exe /export &lt;dosya&gt; [bilgisayar]</code> sessizce XML'e döker; kimlik bilgisi parametresi yoktur, başka hesap için <code>runas</code> gerekir.<a class="ref" href="#k33">[33]</a> <span class="tag ms">MS Learn</span></p>
+
+  <h3 id="state">Durum mesajları: uyumluluğun omurgası</h3>
+  <p>Durum mesajı (state message) istemcinin bir andaki hâlini anlatır; status mesajı ise bir bileşenin iş akışını izler. Yazılım güncelleme uyumluluğu tamamen durum mesajlarına dayanır ve bunlar için konsolda bir görüntüleyici yoktur.<a class="ref" href="#k24">[24]</a> <span class="tag ms">MS Support</span></p>
+  <ol>
+    <li>Bileşen mesajı WMI'a yazar: <code>root\ccm\statemsg</code> ad alanında <code>CCM_StateMsg</code> (mesajlar) ve <code>CCM_StateMsg_SerialNum</code> (son kullanılan seri numarası).</li>
+    <li>Durum sistemi WMI'ı varsayılan olarak <b>15 dakikada bir</b> tarar ve gönderilmemiş mesajları MP'ye iletir.</li>
+    <li>CCMMessaging mesajı MP'deki <code>MP_Relay</code>'e (kuyruk <code>mp_mp_relayendpoint</code>) teslim eder; MP_Relay bunu site sunucusunda <code>auth\statesys.box\incoming</code> altına .SMX dosyası olarak yazar.</li>
+    <li>SMS_STATE_SYSTEM dosyayı işleyip veritabanına yazar (<code>statesys.log</code>).</li>
+  </ol>
+  <p>İstemci tarafında başarılı gönderim <code>StateMessage.log</code>'da "Successfully forwarded State Messages to the management point" satırıyla görünür. Bir mesajın ham hâli kısa bir XML parçasıdır; örneğin <code>Type="500"</code> ve <code>State ID="2"</code>, "güncelleme gerekli" demektir.<a class="ref" href="#k24">[24]</a><a class="ref" href="#k59">[59]</a></p>
+  <div class="tbl wide">
+    <table>
+      <colgroup><col style="width:12%"><col style="width:30%"><col style="width:58%"></colgroup>
+      <thead><tr><th>TopicType</th><th>Ne anlatır</th><th>Sık görülen StateID'ler</th></tr></thead>
+      <tbody>
+        <tr><td class="num">300</td><td>Dağıtım (atama) uyumluluğu</td><td>1 Uyumlu, 2 Uyumsuz, 3 Çakışma</td></tr>
+        <tr><td class="num">301</td><td>Dağıtımın uygulanması</td><td>1 Kuruluyor, 2 Yeniden başlatma bekliyor, 6 Kurulum başarısız, 7 İndiriliyor, 9 İndirme başarısız, 10 Bakım penceresi bekleniyor</td></tr>
+        <tr><td class="num">302</td><td>Dağıtımın değerlendirilmesi</td><td>1 Başladı, 2 Başarılı, 3 Başarısız</td></tr>
+        <tr><td class="num">400–402</td><td>Configuration item (baseline) tespit, uyumluluk ve uygulama</td><td>401: 1 Uyumlu, 2 Uyumsuz, 4 Hata, 5 Uygulanamaz</td></tr>
+        <tr><td class="num">500</td><td>Tek bir güncellemenin tespiti</td><td>1 Gerekli değil, 2 Gerekli, 3 Kurulu</td></tr>
+        <tr><td class="num">501</td><td>Tarama</td><td>1 Katalog konumu bekleniyor, 2 Çalışıyor, 3 Tamamlandı, 4 Yeniden deneme bekliyor, 5 Başarısız, 6 Hatalarla tamamlandı</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="code sql"><span class="lbl">SQL, salt okunur</span><pre><span class="c">-- Tüm konu ve durum adlarının sözlüğü</span>
+SELECT TopicType, StateID, StateName FROM v_StateNames ORDER BY TopicType, StateID;
+
+<span class="c">-- Kayıp mesaj aralıkları: idealde boş olmalı</span>
+SELECT COUNT(*) AS KayipAralik FROM SR_MissingMessageRanges;</pre></div>
+
+  <h4>Kayıp mesajlar ve yeniden gönderim</h4>
+  <p>Site sunucusu her istemcinin seri numaralarını izler ve boşlukları <code>SR_MissingMessageRanges</code> tablosuna yazar. Bir mesajın eksik sayılıp yeniden istenmesinden önce geçmesi gereken süreyi <code>Min Missing Message Age</code> belirler (varsayılan değer 2880; belge birimini yazmıyor). Durum sisteminin diğer varsayılanları belgede şöyle:<a class="ref" href="#k24">[24]</a></p>
+  <dl class="kv">
+    <dt>Inbox Polling Interval</dt><dd>900</dd>
+    <dt>Loader Threads</dt><dd>4</dd>
+    <dt>Loader Chunk Size</dt><dd>256</dd>
+    <dt>Max Chunks Fetched</dt><dd>100</dd>
+    <dt>Heartbeat Msg Interval</dt><dd>60</dd>
+    <dt>Resync Check Interval</dt><dd>Tabloda 15, aynı sayfadaki notta 60 dakika (belge kendi içinde çelişkili)</dd>
+  </dl>
+  <p>Bir istemcinin tüm güncelleme durumlarını yeniden göndermesi gerektiğinde (örneğin veritabanı geri yüklendikten sonra) Microsoft'un verdiği yöntem, istemcideki UpdatesStore COM nesnesidir. Tüm durum mesajları bir sonraki gönderim turunda tekrar yollanır.<a class="ref" href="#k24">[24]</a></p>
+  <div class="code ps"><span class="lbl">PowerShell, istemcide</span><pre>$us = New-Object -ComObject Microsoft.CCM.UpdatesStore
+$us.RefreshServerComplianceState()
+<span class="c"># Sonra: StateMessage.log içinde "Successfully forwarded State Messages" satırını bekle</span></pre></div>
+  <p class="small muted">Çok sayıda istemcide aynı anda çalıştırmak site sunucusuna ani bir durum mesajı yükü bindirir; özellikle uzak MP varsa yukarıdaki MPFDM hesabını hatırla. Site sunucusunda ayrıntılı durum sistemi logu için <code>HKLM\SOFTWARE\Microsoft\SMS\Components\SMS_STATE_SYSTEM</code> altında <code>Verbose Logging</code> = 1 yapılıp SMS_Executive yeniden başlatılır; bu bir <span class="tag ok">Onaylı adım</span>.</p>
+
+  <h3>Donanım envanteri: tam, delta ve resync</h3>
+  <p>İstemci her döngüde üç rapor türünden birini üretir: tam (Full), değişiklik (Delta) ya da yeniden eşitleme (ReSync).<a class="ref" href="#k61">[61]</a> MP tarafında <code>MP_HinvEndpoint</code> XML raporu bir MIF dosyasına çevirip <code>dataldr.box</code>'a koyar; site sunucusunda dataldr onu <code>process</code> altına alıp veritabanına işler.<a class="ref" href="#k61">[61]</a> <span class="tag blog">MS blog</span></p>
+  <div class="log" aria-label="Envanter akışı log örnekleri">
+    <div class="h">Temsili satırlar: istemci, MP ve site sunucusu</div>
+    <div>Inventory: Action=Hardware, ReportType=ReSync, MajorVersion=5, MinorVersion=0 &nbsp;&nbsp;<i>InventoryAgent.log</i></div>
+    <div>Hinv Task: Translate report attachment to file "...\inboxes\auth\dataldr.box\ABCD1234.MIF" returned 0 &nbsp;&nbsp;<i>MP_Hinv.log</i></div>
+    <div class="w">Cannot process MIF XABC123.MIF, moving it to ...\inboxes\auth\dataldr.box\BADMIFS\DeltaMismatch\x1y2z3.MIF &nbsp;&nbsp;<i>dataldr.log</i></div>
+    <div class="w">Remote client hardware inventory resync generated for client GUID:…; update/insert result = 2 &nbsp;&nbsp;<i>dataldr.log</i></div>
+  </div>
+  <p>Son satır, sunucunun istemciye "bana tam envanter gönder" dediği andır.<a class="ref" href="#k21">[21]</a> 2107 ve sonrasında bu satır delta uyuşmazlığından hemen sonra değil, üç günlük bekleme bitince görülebilir (<a href="#site">Site sunucusunun içi</a> bölümüne bak).<a class="ref" href="#k22">[22]</a></p>
+
+  <h3>Kimlik: istemciyi istemci yapan şey</h3>
+  <p>Bir istemcinin site gözündeki kimliği, Windows dizinindeki <code>SMSCFG.ini</code> dosyasında duran SMS Unique Identifier (GUID) ile makinenin "SMS" sertifika deposundaki istemci sertifikalarıdır. Bunlar imaja girerse imajdan çıkan her makine aynı kimlikle gelir.<a class="ref" href="#k19">[19]</a><a class="ref" href="#k20">[20]</a></p>
+  <ul>
+    <li><b>Conflicting records.</b> Hierarchy Settings'teki "Client Approval and Conflicting Records" sekmesinde site, aynı donanım kimliğiyle gelen yeni bir kayıt için ya kendiliğinden yeni kayıt açar ya da kaydı elle çözülmek üzere bekletir. Elle çözümde seçenekler Merge, New ve Block'tur.<a class="ref" href="#k20">[20]</a></li>
+    <li><b>Duplicate hardware identifiers.</b> Bağlantı istasyonları ve USB ağ adaptörleri gibi birçok cihazın paylaştığı MAC adresleri ya da aynı SMBIOS GUID'i taşıyan makineler, aynı sekmede hariç tutulur. Aksi hâlde farklı makineler tek bir kayıtta birleşebilir.<a class="ref" href="#k20">[20]</a></li>
+  </ul>
+
+  <h3>Provisioning mode</h3>
+  <p>İşletim sistemi dağıtan (yerinde yükseltme dahil) her görev dizisi istemciyi provisioning mode'a alır ve bitince, başarılı ya da yakalanmış bir hatayla, bu moddan çıkarır. Görev dizisi beklenmedik şekilde ölürse istemci bu modda kalabilir; bu durumda politika işlemez ve Software Center yeni dağıtımları göstermez.<a class="ref" href="#k11">[11]</a> <span class="tag ms">MS Learn</span></p>
+  <ul>
+    <li>Görev dizisi modu açarken bir zaman damgası yazar. Modda kalan istemci <b>60 dakikada bir</b> bu damgaya bakar ve <b>48 saati</b> aşmışsa moddan kendiliğinden çıkıp işlemini yeniden başlatır. Süre, cihazda <code>ProvisioningMaxMinutes</code> kayıt değeriyle değiştirilebilir.<a class="ref" href="#k11">[11]</a></li>
+    <li>Sadece kayıt değerini değiştirmek istemciyi moddan tam olarak çıkarmaz; WMI yöntemi başka değişiklikler de yapar.<a class="ref" href="#k11">[11]</a></li>
+  </ul>
+  <div class="code ps ok-step"><span class="lbl">Onaylı adım: istemciyi provisioning mode'dan çıkarmak</span><pre>Invoke-WmiMethod -Namespace root\CCM -Class SMS_Client `
+                 -Name SetClientProvisioningMode -ArgumentList $false</pre></div>
+</section>
+
+<section id="fast">
+  <h2>Hızlı kanal ve CMPivot</h2>
+  <p class="intro">Normal akışta istemci sorar, sunucu yanıtlar. İstemci bildirimi (client notification, iç adıyla BGB) bu yönü tersine çevirir: sunucu çevrimiçi istemciye "şimdi yap" diyebilir. CMPivot, script çalıştırma ve "Download Computer Policy" gibi hızlı eylemler bu kanalı kullanır.</p>
+
+  <h3>Kanalın kendisi</h3>
+  <p>İstemci, MP'ye TCP 10123 üzerinden kalıcı bir bağlantı açar; bu başarısız olursa olağan HTTP ya da HTTPS portuna düşer.<a class="ref" href="#k15">[15]</a> Zincirin üç halkası ve logları: site sunucusunda bildirim yöneticisi (<code>bgbmgr.log</code>), MP'de BGB sunucusu (<code>BgbServer.log</code>), istemcide bildirim ajanı (<code>CcmNotificationAgent.log</code>).<a class="ref" href="#k44">[44]</a></p>
+
+  <h3>Bir CMPivot sorgusunun izini sürmek</h3>
+  <p>Microsoft'un CMPivot sorun giderme belgesi, sorguyu baştan sona izlemek için bir kimlik zinciri verir: <code>ClientOperationID</code> → <code>TaskID</code>/<code>TaskGUID</code> → <code>PushID</code> → mesaj kimliği → <code>vSMS_CMPivotStatus</code>.<a class="ref" href="#k25">[25]</a> <span class="tag ms">MS Learn</span></p>
+  <ol>
+    <li><b>Konsol → SMS Provider.</b> <code>smsprov.log</code>'da "Auditing: User … initiated client operation 145 to collection …" satırı. CMPivot penceresindeki ClientOperationID, <code>ClientAction</code> tablosuna bağlanır; TaskID bu tablodaki <code>UniqueID</code>'dir.</li>
+    <li><b>Sunucu → istemci.</b> <code>BgbServer.log</code>'da TaskGUID aranır ve PushID not edilir. CAS'tan çalıştırılan CMPivot, primary'ye SQL replikasyonuyla değil hızlı kanal aboneliğiyle ulaşır. SQL Server ya da SMS Provider uzaktaysa veya Always On kullanılıyorsa "double hop" oluşur ve constrained delegation gerekir.</li>
+    <li><b>İstemci.</b> <code>CcmNotificationAgent.log</code>'da <code>tasktype=15</code> ile görev alınır; betik çalışır.</li>
+    <li><b>Dönüş yolu seçimi.</b> Sonuç 80 KB'ın altındaysa <code>Scripts.log</code> "Sending script state message (fast)" yazar ve sonuç hızlı kanaldan döner. Üstündeyse "(fast)" ibaresi yoktur ve sonuç durum mesajı yolundan gider: istemcide <code>StateMessage.log</code>, sunucuda <code>statesys.log</code>.</li>
+    <li><b>MP.</b> Ayrıntılı log açıkken <code>MP_RelayMsgMgr.log</code> istemci GUID'ini, TaskID'yi ve yanıta verilen mesaj kimliğini gösterir.</li>
+    <li><b>Site sunucusu.</b> Ayrıntılı log açıkken <code>SMS_MESSAGE_PROCESSING_ENGINE.log</code>'da "Processing N messages with type Instant" satırı. İşlenemeyen mesaj <code>MPE_RequestMessages_Instant</code> tablosunda kalır; işlenenler tablodan çıkar.</li>
+    <li><b>Kapanış.</b> <code>BgbServer.log</code>'da "Generated BGB task status report … ReportedClients … FailedClients" satırı ve SQL'de durum görünümü.</li>
+  </ol>
+  <div class="code sql"><span class="lbl">SQL, salt okunur</span><pre>SELECT * FROM ClientAction        WHERE ClientOperationId = &lt;id&gt;;
+SELECT * FROM vSMS_CMPivotStatus  WHERE TaskID = '{TaskGUID}';
+<span class="c">-- Yalnızca takılan mesajlar burada kalır; Exception sütununa bak</span>
+SELECT * FROM MPE_RequestMessages_Instant WHERE MessageID = &lt;id&gt;;</pre></div>
+  <div class="callout gem">
+    <b>Yavaş CMPivot için tek bakışlık test</b>
+    <p>İstemcideki <code>Scripts.log</code>'da "(fast)" var mı? Yoksa sonuç 80 KB'ı aşmış ve durum mesajı kuyruğuna girmiştir; gecikmenin nedeni CMPivot değil, durum mesajı hattıdır. Sorguya filtre ve <code>project</code> ekleyip sonucu küçültmek çoğu zaman yeter. CMPivot'un kendi betik GUID'i <code>7DC6B6F1-E7F6-43C1-96E0-E1D16BC25C14</code>'tür; loglarda bu değeri görmek, olayın CMPivot'tan geldiğini söyler.<a class="ref" href="#k25">[25]</a></p>
+  </div>
+</section>
+
+<section id="content">
+  <h2>İçerik motoru</h2>
+  <p class="intro">Site sunucusu ve dağıtım noktaları içeriği kaynak klasördeki gibi saklamaz. Her dosya içeriğinin özetine (hash) göre bir kez saklanır; paketler ve uygulamalar bu dosyalara yalnızca başvurur. Bu yapı, "neden diskte iki kopya yok" ve "neden bu dosyanın uzantısı yok" sorularının yanıtıdır.<a class="ref" href="#k2">[2]</a></p>
+
+  <h3>Kütüphanenin anatomisi</h3>
+  <p><code>SCCMContentLib</code> üç ana klasörden oluşur. Aşağıdaki örnek temsilidir; değerler sadeleştirildi.<a class="ref" href="#k2">[2]</a> <span class="tag ms">MS Learn</span></p>
+  <div class="clib" role="img" aria-label="PkgLib bir paketi içerik kimliğine, DataLib içerik kimliğini dosya özetine, FileLib özeti gerçek dosyaya bağlar">
+    <div class="box">
+      <h4>PkgLib</h4>
+      <p class="sub">Paket → içerik kimliği</p>
+<pre>PkgLib\
+  PS100015.INI
+
+[Packages]
+<span class="hl">Content_8f2c…e1.1</span>=</pre>
+    </div>
+    <div class="box">
+      <h4>DataLib</h4>
+      <p class="sub">İçerik → klasör ağacı ve dosya özeti</p>
+<pre>DataLib\
+  <span class="hl">Content_8f2c…e1.1</span>\
+    setup.exe.INI
+
+[File]
+Size=48231
+Hash=<span class="hl">4E7A9C…</span></pre>
+    </div>
+    <div class="box">
+      <h4>FileLib</h4>
+      <p class="sub">Özet → gerçek dosya (tek kopya)</p>
+<pre>FileLib\
+  4E7A\
+    <span class="hl">4E7A9C…</span>
+    <span class="hl">4E7A9C…</span>.INI
+    <span class="hl">4E7A9C…</span>.SIG</pre>
+      <p class="sub" style="margin:8px 0 0">Uzantısız dosya içeriğin kendisidir; .INI onu hangi içeriklerin kullandığını tutar.</p>
+    </div>
+  </div>
+  <ul>
+    <li><b>Tek örnek saklama.</b> Aynı dosya on pakette geçse bile FileLib'de bir kez durur. FileLib alt klasörünün adı, özetin ilk dört karakteridir.</li>
+    <li><b>Birden fazla disk.</b> Kütüphane disklere yayılabilir; PkgLib ve DataLib bir sürücüde kalırken dosyalar başka sürücülere dağılabilir. Paylaşım adı ana sürücü için <code>SCCMContentLib$</code>, diğerleri için sürücü harfiyle biten bir varyasyondur.</li>
+    <li><b>Bir sürücüyü dışarıda tutmak.</b> Sürücünün köküne <code>NO_SMS_ON_DRIVE.SMS</code> adında boş bir dosya koymak, ConfigMgr'ın o sürücüyü kullanmasını engeller.</li>
+    <li><b>Antivirüs.</b> İçerik kütüphanesi ve DP'deki <code>SMS_DP$</code> gibi klasörler gerçek zamanlı taramadan hariç tutulmalı.</li>
+    <li><b>Primary'den primary'ye içerik.</b> Hiyerarşide bir primary'den diğerine giden içerik, yolda geçici olarak CAS'taki scheduler inbox'ında durur. CAS diskini bu yüzden de küçük tutma.</li>
+  </ul>
+  <p>Kütüphaneyi incelemek ve taşımak için Microsoft'un araçları <code>CD.Latest\SMSSETUP\Tools</code> altında: <b>Content Library Explorer</b> (gezinme ve doğrulama), <b>Content Library Transfer</b> (kütüphaneyi başka sürücüye taşıma). Artık hiçbir pakete ait olmayan "yetim" içerik için <b>Content Library Cleanup Tool</b> vardır; varsayılan olarak yalnızca ne yapacağını raporlar (what-if), silmek için açıkça istenmesi gerekir.<a class="ref" href="#k1">[1]</a><a class="ref" href="#k53">[53]</a></p>
+  <div class="callout warn">
+    <b>Yapma</b>
+    <p>FileLib içinden "kullanılmıyor gibi görünen" dosyaları elle silme. Başvuru sayımı INI dosyalarında tutulur; elle silme, dağıtım noktasında bozuk ya da eksik içerik demektir. Temizlik için cleanup aracının what-if çıktısıyla başla.</p>
+  </div>
+
+  <h3>Dağıtımın thread matematiği</h3>
+  <p>Distribution Manager (distmgr) her şeyi kendisi göndermez; işi Package Transfer Manager'a (PkgXferMgr) iş olarak bırakır. Bu iş bölümünün sayıları, büyük dağıtımların neden "takılmış gibi" göründüğünü açıklar.<a class="ref" href="#k26">[26]</a><a class="ref" href="#k27">[27]</a> <span class="tag ms">MS Support</span></p>
+  <ul>
+    <li>Software Distribution bileşenindeki eşzamanlı dağıtım ayarı varsayılan olarak <b>3 paket × paket başına 5 thread</b>tir (aralıklar 1–50 ve 1–999). PkgXferMgr her iş için bir thread kullanır, yani aynı anda en fazla <b>15</b> DP aktarımı yürür.</li>
+    <li>DistMgr bütün paket işleme thread'lerini kullanıyorsa log bunu açıkça söyler: "Currently using 3 out of 3 allowed package processing threads."<a class="ref" href="#k50">[50]</a></li>
+    <li>Pull-distribution point'ler bu eşzamanlılık ayarlarını kullanmaz; içeriği bir istemci gibi kendisi indirir.<a class="ref" href="#k27">[27]</a></li>
+  </ul>
+  <div class="callout gem">
+    <b>En şaşırtıcı ayrıntı</b>
+    <p>Bir DP'de ya da sitede bant genişliği denetimi (zamanlama ya da hız sınırı) açıksa PkgXferMgr ve Sender o hedef için <b>yalnızca bir thread</b> kullanır; sınır %100'e ayarlı olsa bile. Logda "…is currently under bandwidth control, therefore only one connection is allowed, returning send request to the pool." satırı görülür.<a class="ref" href="#k26">[26]</a> "Sınırı %100 yaptım, etkisi yok" düşüncesi bu yüzden yanıltıcı: ayarın varlığı bile paralelliği kapatır.</p>
+  </div>
+  <p>Site Control File'daki bazı DistMgr sınırları ve varsayılanları: <code>IISConfigChangeThreadLimit</code> 50, <code>SharedDPImportThreadLimit</code> 50, <code>DPUpgradeThreadLimit</code> 50 (özellik yoksa 5 kullanılır). Kayıt defterindeki <code>RemoteContentCleanupBatchSize</code> (varsayılan 50) Microsoft desteğine danışmadan değiştirilmemeli.<a class="ref" href="#k26">[26]</a></p>
+
+  <h3>Peer cache'in ince kuralı</h3>
+  <p>Bir peer cache kaynağı, kendisinden içerik isteyen istemcinin <b>geçerli</b> boundary group'unun üyesi olmalıdır. MP, peer cache kaynaklarını içerik konumu listesine ekler.<a class="ref" href="#k42">[42]</a> Windows PE peer cache ayrıca kendi portlarını kullanır: yayın için UDP 8004, indirme için TCP 8003.<a class="ref" href="#k15">[15]</a></p>
+</section>
+
+<section id="sum">
+  <h2>Güncellemeler ölçekte</h2>
+  <p class="intro">Yazılım güncelleme hatalarının istemci tarafını stajyer belgesinde ayrıntılı işledik. Burada konu, ölçek büyüdükçe ortaya çıkan sınırlar ve WSUS'un kendisi.</p>
+
+  <h3>Sert sınırlar ve hesaplar</h3>
+  <ul>
+    <li><b>Dağıtım başına 1000 güncelleme.</b> Tek bir güncelleme dağıtımına 1000'den fazla güncelleme konmamalı. ADR'ler de bu sınıra tabidir; Microsoft bu yüzden ADR'yi her çalıştırmada yeni bir güncelleme grubu oluşturacak şekilde kurmayı önerir.<a class="ref" href="#k13">[13]</a> <span class="tag ms">MS Learn</span></li>
+    <li><b>Bakım penceresi aritmetiği.</b> Güncellemenin varsayılan azami çalışma süresi 60 dakikadır ve ConfigMgr yeniden başlatma için 5 dakika ekler. Kalan pencere "azami çalışma süresi + 5 dakika"dan kısaysa kritik güncelleme bile kurulmayabilir.<a class="ref" href="#k29">[29]</a></li>
+    <li><b>WSUS kapasitesi.</b> WSUS sunucu başına 100.000 istemciyi (ConfigMgr ile 150.000) destekler ama Microsoft bu sınıra yaklaşılmamasını, onun yerine aynı SQL veritabanını paylaşan 2–4 sunucu kullanılmasını önerir.<a class="ref" href="#k14">[14]</a></li>
+  </ul>
+
+  <h3>WsusPool: IIS tarafı</h3>
+  <p>WSUS'un IIS uygulama havuzu varsayılan bellek sınırını aşınca geri dönüştürülür (recycle) ve önbelleği silinip yeniden kurulur. İstemciler bu sırada hata alır.<a class="ref" href="#k14">[14]</a> Microsoft'un önerdiği değişiklikler:</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>WsusPool ayarı</th><th>Varsayılan</th><th>Önerilen</th></tr></thead>
+      <tbody>
+        <tr><td>Queue Length</td><td class="num">1000</td><td class="num">2000</td></tr>
+        <tr><td>Idle Time-out (dk)</td><td class="num">20</td><td class="num">0</td></tr>
+        <tr><td>Ping Enabled</td><td class="num">True</td><td class="num">False</td></tr>
+        <tr><td>Private Memory Limit (KB)</td><td class="num">1.843.200</td><td class="num">0 (sınırsız)</td></tr>
+        <tr><td>Regular Time Interval (dk)</td><td class="num">1740</td><td class="num">0</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">Varsayılan private memory değeri Microsoft'un AskCore blogundan, Regular Time Interval varsayılanı topluluk kaynaklarından.<a class="ref" href="#k51">[51]</a> Microsoft'un WSUS bağlantı hataları makalesi ise "503 Busy" için havuz belleğini 4–8 GB'a çıkarmayı öneriyor; iki makale farklı yaklaşım içeriyor, ortamına göre seç.<a class="ref" href="#k52">[52]</a></p>
+
+  <h3>Superseded güncellemeler ve bakım</h3>
+  <p>Microsoft'a göre WSUS performans sorunlarının başta gelen nedeni, reddedilmemiş superseded güncellemelerdir.<a class="ref" href="#k14">[14]</a><a class="ref" href="#k41">[41]</a> 1906 ve sonrası için öneri, en üst sitedeki software update point bileşeninde WSUS bakım seçeneklerini açmaktır; ConfigMgr süresi dolan güncellemeleri reddeder, WSUS veritabanına kümelenmemiş indeksler ekleyebilir ve eski güncellemeleri kaldırabilir. Bu bakım her eşitlemeden sonra çalışır; konsoldaki güncelleme configuration item'larının temizliği ise yedi günde birdir.<a class="ref" href="#k40">[40]</a><a class="ref" href="#k41">[41]</a> WSUS veritabanının yedeği ve yeniden indekslenmesi yine ayrıca zamanlanmalı.<a class="ref" href="#k41">[41]</a></p>
+</section>
+
+<section id="osd">
+  <h2>OSD derinliği</h2>
+  <p class="intro">Görev dizisi yazmayı biliyorsun; burada konu, PXE'nin taşıma katmanı, görev dizisi ortamının sınırları ve imajlama sırasında kimliğin nasıl kayabildiği.</p>
+
+  <h3>PXE'de TFTP blok ve pencere boyutu</h3>
+  <p>Önyükleme imajı TFTP ile iner ve varsayılan ayarlar temkinlidir. PXE etkin DP'de, <code>HKLM\SOFTWARE\Microsoft\SMS\DP</code> altındaki iki değer indirme hızını belirler; ayar hem WDS kullanan hem WDS'siz PXE responder kullanan DP'lerde geçerlidir.<a class="ref" href="#k8">[8]</a> <span class="tag ms">MS Learn</span></p>
+  <dl class="kv">
+    <dt>RamDiskTFTPWindowSize</dt><dd>Onay beklemeden gönderilen blok sayısı. Varsayılan 1.</dd>
+    <dt>RamDiskTFTPBlockSize</dt><dd>Blok boyutu. Varsayılan 4096.</dd>
+  </dl>
+  <p>Blok boyutu ağın MTU'sunu aşarsa paketler parçalanır ve pek çok PXE istemcisi parçalı paketi işleyemez. Doğru değer donanıma ve ağa göre değişir; önce lab'da ölç.<a class="ref" href="#k8">[8]</a></p>
+  <div class="code ps ok-step"><span class="lbl">Onaylı adım: PXE DP'de, önce lab'da</span><pre>$k = 'HKLM:\SOFTWARE\Microsoft\SMS\DP'
+New-ItemProperty -Path $k -Name RamDiskTFTPWindowSize -PropertyType DWord -Value 8    -Force
+New-ItemProperty -Path $k -Name RamDiskTFTPBlockSize  -PropertyType DWord -Value 4096 -Force
+<span class="c"># WDS kullanıyorsan WDSServer, PXE responder kullanıyorsan SccmPxe servisini yeniden başlat</span>
+Restart-Service WDSServer</pre></div>
+
+  <h3>Görev dizisi ortamının sınırları</h3>
+  <p>Microsoft'un değişken kullanımı belgesine göre:<a class="ref" href="#k10">[10]</a> <span class="tag ms">MS Learn</span></p>
+  <ul>
+    <li>Bir değişkenin değeri 4.000 karakteri, adı 256 karakteri geçemez; bir cihaza en fazla 1.000 değişken atanabilir. Görev dizisi ortamının toplam boyutu da sınırlıdır (belgede 8 KB).</li>
+    <li>Değişkene boş değer atamak onu siler.</li>
+    <li>Aynı ad hem koleksiyonda hem cihazda tanımlıysa cihazdaki kazanır; çalışma anında atanan değer ikisini de ezer.</li>
+    <li>"Do not display this value" seçeneği değeri konsoldan, <code>smsts.log</code>'dan ve görev dizisi hata ayıklayıcısından gizler.</li>
+    <li>Betikten erişim <code>Microsoft.SMS.TSEnvironment</code> COM nesnesiyle yapılır.</li>
+  </ul>
+
+  <h3>Az bilinen değişkenler</h3>
+  <p>Hepsi Microsoft'un görev dizisi değişkenleri başvurusundan.<a class="ref" href="#k9">[9]</a></p>
+  <div class="tbl wide">
+    <table>
+      <colgroup><col style="width:34%"><col style="width:66%"></colgroup>
+      <thead><tr><th>Değişken</th><th>Ne işe yarar</th></tr></thead>
+      <tbody>
+        <tr><td><code>SMSTSPostAction</code></td><td>Görev dizisi bittikten sonra çalışacak komut (ör. <code>shutdown /r /t 30 /f</code>). Görev dizisi yöneticisi komutu başlatır ve beklemez.</td></tr>
+        <tr><td><code>TSDebugMode</code></td><td>Bir koleksiyona ya da cihaza atanınca görev dizisi hata ayıklayıcısı açılır.</td></tr>
+        <tr><td><code>OSDDoNotLogCommand</code></td><td>Komut satırlarının loga yazılmasını engeller; parola içeren adımlar için.</td></tr>
+        <tr><td><code>OSDLogPowerShellParameters</code></td><td>Tersi: PowerShell adımının parametrelerini loga yazdırır (varsayılan olarak yazılmaz).</td></tr>
+        <tr><td><code>SMSTSDisableStatusRetry</code></td><td>Gönderilemeyen durum mesajları kuyruğa alınmaz; bağlantısız ortamlarda gecikmeyi azaltır.</td></tr>
+        <tr><td><code>SMSTSSoftwareUpdateScanTimeout</code></td><td>Görev dizisindeki güncelleme taramasının zaman aşımı (varsayılan 3600 saniye).</td></tr>
+        <tr><td><code>SMSTSWaitForSecondReboot</code></td><td>Bir güncellemenin ikinci yeniden başlatma istemesi için beklenecek süre; kullanıldıktan sonra 0'a çekilmeli.</td></tr>
+        <tr><td><code>SMSTSRebootDelay</code></td><td>Yeniden başlatmadan önce kullanıcıya gösterilecek bekleme süresi.</td></tr>
+        <tr><td><code>TSDisableProgressUI</code></td><td>İlerleme penceresini gizler.</td></tr>
+        <tr><td><code>SMSTSPreferredAdvertID</code></td><td>Birden fazla görev dizisi varken hangisinin çalışacağını sabitler.</td></tr>
+        <tr><td><code>SMSTSAssignmentsDownloadRetry</code></td><td>Politika indirme denemelerinin sayısı.</td></tr>
+        <tr><td><code>_<wbr>SMSTSSetupRollback</code></td><td>Yerinde yükseltmede Windows kurulumunun geri dönüp dönmediğini söyler (salt okunur).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>smsts.log nerede?</h3>
+  <p>Görev dizisi logu aşamaya göre yer değiştirir. Aşağıdaki liste topluluğun yaygın kullandığı haritadır; Microsoft'un log başvurusu da konumun aşamaya göre değiştiğini söyler.<a class="ref" href="#k44">[44]</a> <span class="tag com">Topluluk</span></p>
+  <div class="tbl wide">
+    <table>
+      <thead><tr><th>Aşama</th><th>Konum</th></tr></thead>
+      <tbody>
+        <tr><td>Windows PE, disk biçimlenmeden önce</td><td><code>X:\<wbr>Windows\<wbr>Temp\<wbr>SMSTSLog</code></td></tr>
+        <tr><td>Windows PE, disk biçimlendikten sonra</td><td><code>X:\<wbr>SMSTSLog</code> ve <code>C:\<wbr>_<wbr>SMSTaskSequence\<wbr>Logs\<wbr>SMSTSLog</code></td></tr>
+        <tr><td>Tam Windows, istemci kurulmadan önce</td><td><code>C:\<wbr>_<wbr>SMSTaskSequence\<wbr>Logs\<wbr>SMSTSLog</code></td></tr>
+        <tr><td>Tam Windows, istemci kurulduktan sonra</td><td><code>C:\<wbr>Windows\<wbr>CCM\<wbr>Logs\<wbr>SMSTSLog</code></td></tr>
+        <tr><td>Görev dizisi bittikten sonra</td><td><code>C:\<wbr>Windows\<wbr>CCM\<wbr>Logs</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Unknown Computer GUID hırsızlığı</h3>
+  <p>1702 ile Windows PE'deki görev dizisi sihirbazına "Previous" düğmesi geldi. Bu düğmeye basıldığında imajlanan makine, kullanılmakta olan x64 ya da x86 Unknown Computer nesnesinin ConfigMgr GUID'ini <b>çalabilir</b>. Belirti: medya ya da PXE ile açılan bilinmeyen bilgisayarlar kendilerine atanmış görev dizisini bulamaz ve <code>smsts.log</code>'da "There are no task sequences available to this computer" yazar.<a class="ref" href="#k19">[19]</a> <span class="tag ms">MS Support</span></p>
+  <ul>
+    <li>1702 güncelleme paketindeki düzeltme sorunu yalnızca ileriye dönük engeller; GUID'i zaten çalmış makine temizlenmeden sorun sürer.</li>
+    <li>Temizlik: GUID'i alan makineyi bul, istemciyi <code>ccmsetup.exe /uninstall</code> ile kaldır, istemci kimliğini taşıyan kalıntıları (<code>SMSCFG.ini</code>, SMS sertifika deposu ve ilgili kayıt anahtarları) makaledeki sırayla sil, sonra istemciyi yeniden kur.</li>
+    <li>Fazladan Unknown Computer nesnesi oluşturmak doğru çözüm değildir; Microsoft bunu açıkça belirtir.<a class="ref" href="#k19">[19]</a></li>
+  </ul>
+</section>
+
+<section id="backup">
+  <h2>Yedek ve kurtarma</h2>
+  <p class="intro">Yerleşik yedek görevi çoğu ortamda "açık, sorun yok" diye geçilir. İçeride ne olduğunu bilmek, kötü bir günde neyin geri gelmeyeceğini önceden görmeyi sağlar.<a class="ref" href="#k31">[31]</a> <span class="tag ms">MS Learn</span></p>
+
+  <h3>Neyi alır, neyi almaz</h3>
+  <div class="tbl wide">
+    <table>
+      <colgroup><col style="width:50%"><col style="width:50%"></colgroup>
+      <thead><tr><th>Yedeğe girer</th><th>Yedeğe girmez, ayrıca korunmalı</th></tr></thead>
+      <tbody>
+        <tr><td>Site veritabanı</td><td>İçerik kütüphanesi (<code>SCCMContentLib</code>)</td></tr>
+        <tr><td>Belirli kayıt defteri anahtarları</td><td>Paket kaynak dosyaları</td></tr>
+        <tr><td>Belirli klasör ve dosyalar</td><td>State migration point klasörleri</td></tr>
+        <tr><td><code>CD.Latest</code> klasörü</td><td>Özel SSRS raporları ve SCUP veritabanı</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>İçerideki mekanik</h3>
+  <ul>
+    <li><b>Beş gün kuralı.</b> Yedek en az beş günde bir alınmalı, çünkü ConfigMgr SQL change tracking saklama süresini beş gün kullanır. Hiyerarşilerde haftada en az iki kez önerilir.</li>
+    <li><b>Tek kopya.</b> Her çalışma bir önceki anlık görüntüyü yenisi başlamadan siler. Arşivlenmezse elinde yalnızca bir yedek vardır.</li>
+    <li><b>AfterBackup.bat.</b> <code>Inboxes\Smsbkup.box</code> altına elle oluşturulur ve her başarılı yedekten sonra kendiliğinden çalışır; yoksa sessizce atlanır. Başarılı çalışması 5040 numaralı status mesajıyla görünür. Yedeğin kendisinin başarısı 5035'tir (<code>smsbkup.log</code>'da "STATMSG: ID=5035").</li>
+    <li><b>SMS Writer.</b> Yedek, VSS ile alınır. Anlık görüntü sırasında SMS Writer <b>tüm ConfigMgr servislerini durdurur</b>, etkinliği dondurur ve sonra yeniden başlatır. Local System hesabıyla çalışmak zorundadır.</li>
+    <li><b>Şifreleme yok.</b> Yedek verisi şifrelenmez; hedef klasörün NTFS izinleri tek korumadır. Hedef klasör adında Unicode karakter desteklenmez.</li>
+    <li><b>Saat dilimi tuzağı.</b> Yedek takvimi, konsol site sunucusunda açıldıysa yerel saatle, başka bir bilgisayarda açıldıysa UTC ile gösterilir.</li>
+  </ul>
+  <div class="code ps ok-step"><span class="lbl">Onaylı adım: Inboxes\Smsbkup.box\AfterBackup.bat</span><pre>@echo off
+rem Her başarılı yedekten sonra anlık görüntüyü tarihli bir arşive kopyala
+set HEDEF=\\yedeksunucu\ConfigMgr_Arsiv\%DATE:~-4%%DATE:~3,2%%DATE:~0,2%
+robocopy "E:\ConfigMgr_Backup" "%HEDEF%" /MIR /R:2 /W:5</pre></div>
+  <p class="small muted">Tarih biçimi bölgesel ayara bağlıdır; Türkçe sunucuda <code>%DATE%</code> "gg.aa.yyyy" döndürür. Betiği önce elle çalıştırıp klasör adını kontrol et.</p>
+
+  <h3>Kurtarmanın şaşırtıcı kuralı</h3>
+  <p>Kurtarma için kurulum, site sürümüyle eşleşen bir <code>CD.Latest</code> kopyasından ve bu kopya kurulum klasörünün <b>dışına</b> alınmışken çalıştırılmalıdır. Kurulumu site sunucusundaki Başlat menüsünden açarsan "Recover a site" seçeneği hiç görünmez.<a class="ref" href="#k32">[32]</a> Doğru sürümde <code>CD.Latest</code> yoksa Microsoft'un önerisi, bir lab'da site kurup aynı sürüme güncelleyerek klasörü elde etmektir.<a class="ref" href="#k49">[49]</a></p>
+</section>
+
+<section id="ha">
+  <h2>Yüksek erişilebilirlik ve hiyerarşi</h2>
+
+  <h3>Pasif moddaki site sunucusu</h3>
+  <p>Bir primary site için ikinci bir site sunucusu pasif modda kurulabilir. Kurallar sıkıdır:<a class="ref" href="#k6">[6]</a> <span class="tag ms">MS Learn</span></p>
+  <ul>
+    <li>İçerik kütüphanesi uzak bir ağ paylaşımında olmalı ve iki sunucunun da bu paylaşımda Full Control izni olmalı. İki sunucu aynı AD etki alanına üye olmalıdır.</li>
+    <li>Site başına yalnızca bir pasif sunucu olabilir; secondary sitelerde desteklenmez (ama böyle bir primary'nin altında secondary site olabilir).</li>
+    <li>Site sunucusu dağıtım noktası rolünü taşıyamaz, çünkü DP de içerik kütüphanesini kullanır ve uzak kütüphaneyi desteklemez. Service connection point de iki site sunucusunun hiçbirinde olmamalı.</li>
+    <li>Kurulum, pasif sunucuya da bir SMS Provider ekler. Sitede birden fazla sağlayıcı varsa her yeni konsol bağlantısı rastgele birine atanır ve hangisinin kullanılacağı seçilemez; "konsol neden pasif sunucuya bağlandı" sorusunun yanıtı budur.</li>
+    <li><b>Terfi her zaman elle yapılır.</b> Aktif sunucu çevrimdışıyken terfi istenirse pasif sunucu 30 dakika boyunca ona ulaşmaya çalışır; ulaşamazsa site yapılandırmasını zorla güncelleyip aktif olur. Bu 30 dakika boyunca sitenin aktif modda bir site sunucusu yoktur.</li>
+  </ul>
+
+  <h3>Hierarchy Maintenance Tool (preinst.exe)</h3>
+  <p>Kurulum klasöründe <code>bin\X64\00000409\preinst.exe</code> olarak durur ve site sunucusunda yerel yönetici olarak çalıştırılır.<a class="ref" href="#k5">[5]</a> <span class="tag ms">MS Learn</span></p>
+  <div class="tbl wide">
+    <table>
+      <colgroup><col style="width:30%"><col style="width:70%"></colgroup>
+      <thead><tr><th>Parametre</th><th>Ne yapar</th></tr></thead>
+      <tbody>
+        <tr><td><code>/DUMP</code></td><td>Site kontrol dosyasının o anki görüntüsünü sürücünün köküne yazar (<code>sitectrl_<wbr>&lt;kod&gt;.ct0</code>). Salt okunur, güvenli bir tanı adımı.</td></tr>
+        <tr><td><code>/DELJOB &lt;SiteKodu&gt;</code></td><td>Mevcut siteden hedef siteye giden tüm işleri siler. Takılı kalmış siteler arası işler için.</td></tr>
+        <tr><td><code>/DELSITE &lt;Kod&gt; &lt;Sunucu&gt;</code></td><td>Düzgün kaldırılamamış bir alt sitenin verisini üst sitenin veritabanından temizler. Sunucuda bir şey kaldırmaz, yalnızca veriyi siler.</td></tr>
+        <tr><td><code>/STOPSITE</code></td><td>Site Component Manager'ı kapanma döngüsüne sokar; bileşenler yeniden kurulmak üzere işaretlenir ve bazı hesap parolaları kendiliğinden değişir. Başladıktan sonra iptal edilemez.</td></tr>
+        <tr><td><code>/KEYFORPARENT</code>, <code>/KEYFORCHILD</code></td><td>Siteler arası açık anahtarları dosyaya (<code>.CT4</code>, <code>.CT5</code>) yazar. Elle anahtar değişiminde karşı tarafın <code>Inboxes\<wbr>hman.box</code> klasörüne (alt <code>pubkey</code> klasörüne değil) kopyalanır.</td></tr>
+        <tr><td><code>/CHILDKEYS</code>, <code>/PARENTKEYS</code></td><td>Tüm alt ya da üst sitelerin anahtarlarını tek seferde dışa aktarır (<code>.CT6</code>, <code>.CT7</code>).</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout warn">
+    <b>Yapma</b>
+    <p><code>/STOPSITE</code>, <code>/DELSITE</code> ve <code>/DELJOB</code> geri alınamaz değişiklikler yapar. Bunları yalnızca sorun net olarak tanımlandıysa ve tercihen Microsoft Destek ile birlikte kullan. <code>/DUMP</code> ise her zaman güvenli bir ilk adımdır.</p>
+  </div>
+</section>
+
+<section id="servicing">
+  <h2>Updates and Servicing'in içi</h2>
+  <p class="intro">Konsoldaki "Install Update Pack" düğmesinin arkasında, inbox'lar ve SQL tetikleyicileriyle işleyen uzun bir hat vardır. Microsoft'un bu konudaki destek makalesi, ConfigMgr'ın iç işleyişini anlatan en ayrıntılı resmi metinlerden biri.<a class="ref" href="#k4">[4]</a> <span class="tag ms">MS Support</span></p>
+
+  <h3>Hat</h3>
+  <ol>
+    <li>Service connection point 24 saatte bir <code>ConfigMgr.Update.Manifest.cab</code> dosyasını indirir ve <code>inboxes\hman.box\CFD</code> altına koyar (DMPDownloader, <code>dmpdownloader.log</code>).</li>
+    <li>Hierarchy Manager manifest'i işler; uygun güncelleme konsolda görünür (<code>hman.log</code>).</li>
+    <li>Güncellemenin yükü site sunucusunda <code>EasySetupPayload</code> altına indirilir; kurulum sırasında <code>CMUStaging</code> altında hazırlanır.</li>
+    <li>Her aşamada SMSDBMon, <code>hman.box</code>'a boş tetik dosyaları bırakır (<code>&lt;SiteKodu&gt;.SCU</code>, <code>.ESC</code> ve <code>.CME</code> uzantılı dosyalar). Bu dosyaları görmek hattın ilerlediğini gösterir.</li>
+    <li>Önkoşul denetimi çalışır, ardından CONFIGURATION_MANAGER_UPDATE servisi (CMUpdate) kurulumu adım adım yapar (<code>CMUpdate.log</code>). Bu adımlar arasında SQL Service Broker'ı kapatıp açmak da vardır.</li>
+    <li>Sonunda site sunucusundaki <code>CD.Latest</code> yeni sürümle güncellenir.<a class="ref" href="#k49">[49]</a></li>
+  </ol>
+
+  <h3>Durum kodları</h3>
+  <p>Konsoldaki durum, veritabanında <code>CM_UpdatePackages</code> tablosunun <code>State</code> sütunundan gelir. Makalede geçen değerlerden bazıları:<a class="ref" href="#k4">[4]</a></p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>State</th><th>Anlamı</th></tr></thead>
+      <tbody>
+        <tr><td class="num">2</td><td>Etkin (indirilebilir)</td></tr>
+        <tr><td class="num">262146</td><td>İndirme başarılı</td></tr>
+        <tr><td class="num">65538</td><td>İçerik çoğaltma başarılı</td></tr>
+        <tr><td class="num">131074</td><td>Önkoşul denetimi başarılı</td></tr>
+        <tr><td class="num">196607</td><td>Önkoşul hatası</td></tr>
+        <tr><td class="num">196612</td><td>Kuruldu</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="code sql"><span class="lbl">SQL, salt okunur</span><pre>SELECT Name, PackageGuid, State, DateReleased
+FROM   CM_UpdatePackages
+ORDER BY DateReleased DESC;</pre></div>
+
+  <h3>Takıldığında</h3>
+  <ul>
+    <li><b>İki "Retry" aynı şey değil.</b> Updates and Servicing düğümünden yapılan Retry kurulumu yeniden başlatır, önkoşul uyarılarını kendiliğinden yok sayar ve gerekiyorsa içeriği yeniden çoğaltır. Site Servicing Status'tan yapılan Retry ise yalnızca o sitede yeniden dener ve uyarıları yok saymaz.<a class="ref" href="#k38">[38]</a></li>
+    <li><b>Update reset tool.</b> <code>CD.Latest\SMSSETUP\TOOLS</code> altındaki <code>CMUpdateReset.exe</code>, indirme ya da çoğaltmada takılan bir güncellemeyi sıfırlar. Paketin GUID'i gerekir; konsolda sütun başlığına sağ tıklayıp "Package Guid" sütununu ekleyerek görülür.<a class="ref" href="#k39">[39]</a></li>
+    <li><b>Makaledeki derin yöntemler.</b> İçerik çoğaltmasını WMI üzerinden yeniden tetikleme ve <code>hman.box</code> altındaki tetik dosyalarıyla belirli adımları yeniden çalıştırma gibi yöntemler makalede adım adım anlatılıyor. Bunlar <span class="tag ok">Onaylı adım</span>; makaledeki sırayla ve yalnızca tarif edilen durumda uygula.<a class="ref" href="#k4">[4]</a></li>
+  </ul>
+  <div class="callout warn">
+    <b>Makalenin açıkça uyardığı hatalar</b>
+    <p><code>EasySetupPayload</code> ya da <code>CMUStaging</code> klasörlerini elle temizleme. Kurulum sürerken CMUpdate servisini yeniden başlatma. Başarısız bir yükseltmenin ardından veritabanını yedekten geri yükleyerek "geri dönmeye" çalışma.<a class="ref" href="#k4">[4]</a> Ayrıca yükseltme sırasında bakım görevlerinin çalışmaması önerilir.<a class="ref" href="#k60">[60]</a></p>
+  </div>
+</section>
+
+<section id="filters">
+  <h2>Durum filtre kuralları</h2>
+  <p class="intro">Status Manager, gelen her status mesajını sitenin filtre kurallarıyla öncelik sırasına göre karşılaştırır. Kurallar yalnızca raporlama için değildir: site sunucusunda bir komut satırı da çalıştırabilir. Bu, ek bir ürün kurmadan olay tabanlı otomasyon demektir.<a class="ref" href="#k36">[36]</a> <span class="tag ms">MS Learn</span></p>
+  <p>Bir kuralın yapabildikleri: olay günlüğüne yazmak, mesajı üst siteye (bir öncelikle) iletmek, bir program çalıştırmak, mesajı status özetleyicilerine göndermemek ve daha düşük öncelikli kuralların işlenmesini durdurmak. Kurallar siteye özeldir; hiyerarşiye değil, her siteye ayrı tanımlanır.<a class="ref" href="#k36">[36]</a><a class="ref" href="#k37">[37]</a></p>
+  <p>Program çalıştırırken mesajın alanları parametre olarak geçirilebilir. Bir Microsoft blog örneğinde site kodu <code>%msgsc</code>, mesajın ekleme dizeleri <code>%msgis01</code>, <code>%msgis02</code> olarak bir betiğe veriliyor; ekleme dizelerinin neyi taşıdığı mesaj kimliğine göre değişir.<a class="ref" href="#k37">[37]</a> <span class="tag blog">MS blog</span></p>
+  <div class="code ps"><span class="lbl">Kural eylemi: Run a program</span><pre>C:\Scripts\cm-olay.cmd %msgsc %msgis01 %msgis02</pre></div>
+  <ul>
+    <li>Program site sunucusunda, ConfigMgr servisinin bağlamında çalışır; ağ paylaşımlarına bu yüzden site sunucusunun bilgisayar hesabıyla erişir. Betiğin yazdığı yerlerin izinlerini buna göre ver ve önce lab'da dene.</li>
+    <li>Kuralı en üste taşımayı ve gerekiyorsa "daha düşük öncelikli kuralları işleme" seçeneğini düşün; aksi hâlde aynı mesaj başka bir kuralla da işlenebilir.<a class="ref" href="#k36">[36]</a></li>
+    <li>Ne kadar status mesajı saklanacağı da bu kurallarla belirlenir; Delete Aged Status Messages görevi bu ayarlara göre siler.<a class="ref" href="#k30">[30]</a></li>
+  </ul>
+</section>
+
+<section id="tools">
+  <h2>Araç çantası</h2>
+  <p class="intro">Microsoft'un desteklenen sorun giderme araçları site sunucusunda zaten var: <code>CD.Latest\SMSSETUP\Tools</code>. Eski "toolkit" indirmesindeki araçların current branch'e girmeyenleri artık desteklenmiyor; her zaman CD.Latest'teki sürümü kullan.<a class="ref" href="#k1">[1]</a> <span class="tag ms">MS Learn</span></p>
+  <div class="tbl wide">
+    <table>
+      <colgroup><col style="width:30%"><col style="width:70%"></colgroup>
+      <thead><tr><th>Araç</th><th>Ne zaman</th></tr></thead>
+      <tbody>
+        <tr><td colspan="2"><b>ClientTools</b></td></tr>
+        <tr><td>Policy Spy</td><td>Politika atamaları, istenen ve uygulanan politika, politika olayları. Ayrıntısı <a href="#client">İstemci motoru</a> bölümünde.</td></tr>
+        <tr><td>Client Spy</td><td>Yazılım dağıtımı, envanter ve ölçümlemeyle ilgili istemci durumu.</td></tr>
+        <tr><td>Deployment Monitoring Tool</td><td>Uygulama, güncelleme ve baseline dağıtımlarının istemcideki durumu.</td></tr>
+        <tr><td>Send Schedule Tool</td><td>İstemci zamanlamalarını ve baseline değerlendirmesini yerelde ya da uzaktan tetikleme.</td></tr>
+        <tr><td>Power Viewer</td><td>Güç yönetimi özelliğinin istemcideki durumu.</td></tr>
+        <tr><td colspan="2"><b>ServerTools</b></td></tr>
+        <tr><td>DP Job Queue Manager</td><td>Dağıtım noktalarına giden içerik işlerini görmek ve yönetmek.</td></tr>
+        <tr><td>Content Library Explorer</td><td>İçerik kütüphanesinde gezinmek ve doğrulamak.</td></tr>
+        <tr><td>Content Library Transfer</td><td>Kütüphaneyi başka bir sürücüye taşımak.</td></tr>
+        <tr><td>Content Ownership Tool</td><td>Sahibi kalmamış paketlerin sahipliğini başka siteye vermek.</td></tr>
+        <tr><td>Collection Evaluation Viewer</td><td>2010'dan beri konsolun içinde; ayrı araç olarak 2103'ten beri desteklenmiyor.</td></tr>
+        <tr><td>Role-based Administration Viewer</td><td>Bir kullanıcının RBA ile gerçekte neyi görebildiği; 2107'den beri konsolun bin klasöründe.</td></tr>
+        <tr><td>Run Metering Summarization</td><td>Yazılım ölçümleme özetini beklemeden çalıştırmak.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Aynı klasörde CMPivot'un bağımsız sürümü, Update reset tool ve içerik kütüphanesi temizleme aracı da bulunur.<a class="ref" href="#k1">[1]</a></p>
+  <h3>Zamanlamaları komutla tetiklemek</h3>
+  <p>Send Schedule Tool'un yaptığını PowerShell ile de yapabilirsin. İstemcinin <code>TriggerSchedule</code> yöntemi zamanlama kimliğini alır.<a class="ref" href="#k62">[62]</a></p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Kimlik (son üç hane)</th><th>Döngü</th></tr></thead>
+      <tbody>
+        <tr><td class="num">…001</td><td>Donanım envanteri</td></tr>
+        <tr><td class="num">…003</td><td>Keşif verisi (heartbeat)</td></tr>
+        <tr><td class="num">…021</td><td>Makine politikası isteme</td></tr>
+        <tr><td class="num">…022</td><td>Makine politikasını değerlendirme</td></tr>
+        <tr><td class="num">…108</td><td>Güncelleme atamalarını değerlendirme</td></tr>
+        <tr><td class="num">…113</td><td>Güncelleme taraması</td></tr>
+        <tr><td class="num">…121</td><td>Uygulama politikası değerlendirme</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="code ps"><span class="lbl">PowerShell, istemcide</span><pre><span class="c"># Örnek: makine politikasını iste ve değerlendir</span>
+'021','022' | ForEach-Object {
+  Invoke-WmiMethod -Namespace root\ccm -Class SMS_Client -Name TriggerSchedule `
+                   -ArgumentList "{00000000-0000-0000-0000-000000000$_}" | Out-Null
+}</pre></div>
+
+  <h3>MP'ye tarayıcıdan sağlık testi</h3>
+  <p>Toplulukta ve Microsoft Q&amp;A'da yaygın kullanılan üç adres, MP'nin IIS katmanının yanıt verip vermediğini saniyeler içinde gösterir. HTTPS'e geçmiş ortamlarda istemci sertifikası gerekir.<a class="ref" href="#k45">[45]</a> <span class="tag com">Topluluk</span></p>
+  <div class="code ps"><span class="lbl">Salt okunur</span><pre>http://&lt;MP-FQDN&gt;/sms_mp/.sms_aut?mplist
+http://&lt;MP-FQDN&gt;/sms_mp/.sms_aut?mpcert
+http://&lt;MP-FQDN&gt;/sms_mp/.sms_aut?MPKEYINFORMATION</pre></div>
+  <p class="small muted">MP'nin kendi kendini denetlediği log <code>mpcontrol.log</code>'dur; eski Microsoft belgesine göre MP kullanılabilirliğini on dakikada bir kontrol eder.<a class="ref" href="#k58">[58]</a></p>
+</section>
+
+<section id="logs">
+  <h2>Log haritası</h2>
+  <p class="intro">Bileşen adı, log ve logun bulunduğu makine. Site sunucusu logları varsayılan olarak <code>&lt;kurulum&gt;\Logs</code>, istemci ve MP logları <code>%WINDIR%\CCM\Logs</code> altındadır (MP, istemciden önce kurulduysa <code>SMS_CCM\Logs</code>).<a class="ref" href="#k44">[44]</a></p>
+  <div class="find">
+    <input id="logq" type="search" placeholder="Ara: log, bileşen ya da konu (ör. mpfdm, envanter, pxe)" aria-label="Log tablosunda ara">
+    <span id="logn"></span>
+  </div>
+  <div class="tbl wide">
+    <table id="logt">
+      <colgroup><col style="width:28%"><col style="width:28%"><col style="width:14%"><col style="width:30%"></colgroup>
+      <thead><tr><th>Bileşen</th><th>Log</th><th>Nerede</th><th>Ne için bakılır</th></tr></thead>
+      <tbody>
+        <tr><td>SMS_<wbr>EXECUTIVE</td><td><code>smsexec.log</code></td><td>Site sunucusu</td><td>Thread'lerin başlayıp durması, çökmeler</td></tr>
+        <tr><td>SMS_<wbr>SITE_<wbr>COMPONENT_<wbr>MANAGER</td><td><code>sitecomp.log</code></td><td>Site sunucusu</td><td>Site sistemlerine bileşen kurulumu</td></tr>
+        <tr><td>SMS_<wbr>HIERARCHY_<wbr>MANAGER</td><td><code>hman.log</code></td><td>Site sunucusu</td><td>Site kontrol değişiklikleri, güncelleme manifesti</td></tr>
+        <tr><td>SMS_<wbr>DATABASE_<wbr>NOTIFICATION_<wbr>MONITOR</td><td><code>smsdbmon.log</code></td><td>Site sunucusu</td><td>SQL tetikleyicileri, bakım görevleri</td></tr>
+        <tr><td>SMS_<wbr>STATE_<wbr>SYSTEM</td><td><code>statesys.log</code></td><td>Site sunucusu</td><td>Durum mesajı işleme, corrupt dosyalar</td></tr>
+        <tr><td>SMS_<wbr>STATUS_<wbr>MANAGER</td><td><code>statmgr.log</code></td><td>Site sunucusu</td><td>Status mesajları, filtre kuralları</td></tr>
+        <tr><td>SMS_<wbr>INVENTORY_<wbr>DATA_<wbr>LOADER</td><td><code>dataldr.log</code></td><td>Site sunucusu</td><td>Donanım envanteri, BADMIFS, resync</td></tr>
+        <tr><td>SMS_<wbr>DISCOVERY_<wbr>DATA_<wbr>MANAGER</td><td><code>ddm.log</code></td><td>Site sunucusu</td><td>Keşif kayıtları (DDR) işleme</td></tr>
+        <tr><td>SMS_<wbr>COLLECTION_<wbr>EVALUATOR</td><td><code>colleval.log</code></td><td>Site sunucusu</td><td>Koleksiyon oluşturma, değiştirme, değerlendirme</td></tr>
+        <tr><td>SMS_<wbr>DISTRIBUTION_<wbr>MANAGER</td><td><code>distmgr.log</code></td><td>Site sunucusu</td><td>İçerik işleme, paket thread'leri</td></tr>
+        <tr><td>SMS_<wbr>PACKAGE_<wbr>TRANSFER_<wbr>MANAGER</td><td><code>PkgXferMgr.log</code></td><td>Site sunucusu</td><td>DP'ye aktarım, bant genişliği denetimi</td></tr>
+        <tr><td>SMS DP Provider</td><td><code>smsdpprov.log</code></td><td>Dağıtım noktası</td><td>İçerik kütüphanesi işlemleri</td></tr>
+        <tr><td>Pull-distribution point</td><td><code>PullDP.log</code></td><td>Dağıtım noktası</td><td>Pull DP indirmeleri</td></tr>
+        <tr><td>SMS_<wbr>SENDER, SMS_<wbr>DESPOOLER</td><td><code>sender.log</code>, <code>despool.log</code></td><td>Site sunucusu</td><td>Dosya tabanlı siteler arası aktarım</td></tr>
+        <tr><td>SMS_<wbr>REPLICATION_<wbr>CONFIGURATION_<wbr>MONITOR</td><td><code>rcmctrl.log</code></td><td>Site sunucusu</td><td>Veritabanı replikasyonu (DRS)</td></tr>
+        <tr><td>SMS_<wbr>SITE_<wbr>BACKUP</td><td><code>smsbkup.log</code></td><td>Site sunucusu</td><td>Yedek, 5035 ve 5040 mesajları</td></tr>
+        <tr><td>CONFIGURATION_<wbr>MANAGER_<wbr>UPDATE</td><td><code>CMUpdate.log</code></td><td>Site sunucusu</td><td>Site sürüm yükseltmesi</td></tr>
+        <tr><td>DMPDownloader</td><td><code>dmpdownloader.log</code></td><td>Service connection point</td><td>Güncelleme manifesti indirme</td></tr>
+        <tr><td>SMS_<wbr>NOTIFICATION_<wbr>MANAGER</td><td><code>bgbmgr.log</code></td><td>Site sunucusu</td><td>Hızlı kanal, istemci bildirimi</td></tr>
+        <tr><td>SMS_<wbr>MESSAGE_<wbr>PROCESSING_<wbr>ENGINE</td><td><code>SMS_<wbr>MESSAGE_<wbr>PROCESSING_<wbr>ENGINE.log</code></td><td>Site sunucusu</td><td>CMPivot ve betik sonuçları (Instant mesajlar)</td></tr>
+        <tr><td>SMS Provider</td><td><code>smsprov.log</code></td><td>SMS Provider</td><td>Konsol işlemleri, denetim kayıtları</td></tr>
+        <tr><td>AdminService</td><td><code>adminservice.log</code></td><td>SMS Provider</td><td>REST API çağrıları</td></tr>
+        <tr><td>Policy Provider</td><td><code>policypv.log</code></td><td>Site sunucusu</td><td>Politika üretimi</td></tr>
+        <tr><td>Object Replication Manager</td><td><code>objreplmgr.log</code></td><td>Site sunucusu</td><td>Güncelleme ve uygulama nesnelerinin politikaya dönüşmesi</td></tr>
+        <tr><td>WSUS Sync Manager</td><td><code>wsyncmgr.log</code></td><td>Site sunucusu</td><td>Güncelleme kataloğu eşitlemesi</td></tr>
+        <tr><td>WSUS Configuration Manager</td><td><code>WCM.log</code>, <code>WSUSCtrl.log</code></td><td>Site sunucusu</td><td>SUP ve WSUS yapılandırması</td></tr>
+        <tr><td>Data Engine</td><td><code>SMS_<wbr>DataEngine.log</code></td><td>Site sunucusu</td><td>Yönetim içgörüleri (management insights)</td></tr>
+        <tr><td>MP Control Manager</td><td><code>mpcontrol.log</code></td><td>Yönetim noktası</td><td>MP sağlık denetimi, HTTP testleri</td></tr>
+        <tr><td>MP File Dispatch Manager</td><td><code>MPFDM.log</code></td><td>Yönetim noktası</td><td>Uzak MP'den inbox'a dosya taşıma</td></tr>
+        <tr><td>MP Relay</td><td><code>MP_<wbr>Relay.log</code></td><td>Yönetim noktası</td><td>İstemciden gelen dosyalar, durum mesajları</td></tr>
+        <tr><td>MP Hardware Inventory</td><td><code>MP_<wbr>Hinv.log</code></td><td>Yönetim noktası</td><td>Envanter raporunu MIF'e çevirme</td></tr>
+        <tr><td>MP Discovery Data</td><td><code>MP_<wbr>Ddr.log</code></td><td>Yönetim noktası</td><td>Heartbeat DDR çevirme</td></tr>
+        <tr><td>MP Status</td><td><code>MP_<wbr>Status.log</code></td><td>Yönetim noktası</td><td>Status mesajlarını çevirme</td></tr>
+        <tr><td>MP Relay Message Manager</td><td><code>MP_<wbr>RelayMsgMgr.log</code></td><td>Yönetim noktası</td><td>CMPivot ve betik yanıtları</td></tr>
+        <tr><td>MP Get Policy</td><td><code>MP_<wbr>GetPolicy.log</code></td><td>Yönetim noktası</td><td>İstemci politika istekleri</td></tr>
+        <tr><td>BGB server</td><td><code>BgbServer.log</code></td><td>Yönetim noktası</td><td>Hızlı kanal oturumları, PushID</td></tr>
+        <tr><td>Policy Agent</td><td><code>PolicyAgent.log</code></td><td>İstemci</td><td>Politika isteme ve indirme</td></tr>
+        <tr><td>Policy Evaluator</td><td><code>PolicyEvaluator.log</code></td><td>İstemci</td><td>Politikanın WMI'a uygulanması</td></tr>
+        <tr><td>State Message</td><td><code>StateMessage.log</code></td><td>İstemci</td><td>Durum mesajı gönderimi</td></tr>
+        <tr><td>Inventory Agent</td><td><code>InventoryAgent.log</code></td><td>İstemci</td><td>Envanter ve heartbeat, rapor türü</td></tr>
+        <tr><td>Notification Agent</td><td><code>CcmNotificationAgent.log</code></td><td>İstemci</td><td>Hızlı kanal görevleri</td></tr>
+        <tr><td>Scripts</td><td><code>Scripts.log</code></td><td>İstemci</td><td>CMPivot ve betik çalıştırma</td></tr>
+        <tr><td>CCM Messaging</td><td><code>CcmMessaging.log</code></td><td>İstemci</td><td>MP ile mesajlaşma hataları</td></tr>
+        <tr><td>Location Services</td><td><code>LocationServices.log</code></td><td>İstemci</td><td>MP, DP ve SUP konum bulma</td></tr>
+        <tr><td>Task Sequence Manager</td><td><code>smsts.log</code></td><td>İstemci</td><td>Görev dizisi (konum aşamaya göre değişir)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="facts">
+  <h2>Biliyor muydun?</h2>
+  <p class="intro">Sayfadaki en şaşırtıcı bilgiler, bölümlerine bağlantıyla.</p>
+  <ul class="facts">
+    <li>Bant genişliği sınırı %100'e ayarlı olsa bile, ayarın varlığı o DP'ye giden aktarımı tek thread'e düşürür.<a class="ref" href="#k26">[26]</a><br><a class="go" href="#content">İçerik motoru</a></li>
+    <li>Varsayılan 3 × 5 eşzamanlı dağıtım ayarı, bir sitede aynı anda en fazla 15 DP aktarımı demek.<a class="ref" href="#k26">[26]</a><br><a class="go" href="#content">İçerik motoru</a></li>
+    <li>MP ile site sunucusu arasında 86 ms gecikme, MPFDM'nin hızını dakikada yaklaşık 450 dosyadan 28'e düşürür.<a class="ref" href="#k3">[3]</a><br><a class="go" href="#site">Site sunucusunun içi</a></li>
+    <li>2107'den beri delta uyuşmazlığı olan envanter raporu, resync istenmeden önce üç güne kadar bekletiliyor.<a class="ref" href="#k22">[22]</a><br><a class="go" href="#site">Site sunucusunun içi</a></li>
+    <li>SQL Server'daki global "no count" seçeneği envanteri durdurabilir ve smsexec.exe'nin CPU'sunu tavana vurdurur.<a class="ref" href="#k23">[23]</a><br><a class="go" href="#site">Site sunucusunun içi</a></li>
+    <li>Tam koleksiyon değerlendirmesi, limiting collection'ı değişmeyen dalları budar; bazı koleksiyonlar o turda hiç güncellenmez.<a class="ref" href="#k28">[28]</a><br><a class="go" href="#coll">Koleksiyon motoru</a></li>
+    <li>All Systems ile All Users and User Groups her gün saat 04:00'te tam değerlendirilir ve bağımlı koleksiyonları tetikler.<a class="ref" href="#k28">[28]</a><br><a class="go" href="#coll">Koleksiyon motoru</a></li>
+    <li>CAS koleksiyon üyeliği hesaplamaz.<a class="ref" href="#k29">[29]</a><br><a class="go" href="#coll">Koleksiyon motoru</a></li>
+    <li>Durum mesajları gönderilmeden önce istemcinin WMI'ında 15 dakikaya kadar bekler.<a class="ref" href="#k24">[24]</a><br><a class="go" href="#state">Durum mesajları</a></li>
+    <li>80 KB'ı aşan CMPivot sonucu hızlı kanaldan değil, durum mesajı hattından döner.<a class="ref" href="#k25">[25]</a><br><a class="go" href="#fast">Hızlı kanal</a></li>
+    <li>Rebuild Indexes bakım görevi hiçbir site türünde varsayılan olarak açık değil.<a class="ref" href="#k30">[30]</a><br><a class="go" href="#db">Veritabanı katmanı</a></li>
+    <li>Yerleşik yedek içerik kütüphanesini almaz ve anlık görüntü sırasında tüm ConfigMgr servislerini durdurur.<a class="ref" href="#k31">[31]</a><br><a class="go" href="#backup">Yedek ve kurtarma</a></li>
+    <li>Kurulumu Başlat menüsünden açarsan "Recover a site" seçeneği görünmez; CD.Latest'in kurulum klasörü dışındaki bir kopyası gerekir.<a class="ref" href="#k32">[32]</a><br><a class="go" href="#backup">Yedek ve kurtarma</a></li>
+    <li>Updates and Servicing'deki Retry önkoşul uyarılarını yok sayar; Site Servicing Status'taki Retry saymaz.<a class="ref" href="#k38">[38]</a><br><a class="go" href="#servicing">Updates and Servicing</a></li>
+    <li>Provisioning mode'da kalan istemci 48 saat sonra kendiliğinden çıkar; bunu 60 dakikada bir kontrol eder.<a class="ref" href="#k11">[11]</a><br><a class="go" href="#client">İstemci motoru</a></li>
+    <li>Windows PE'deki "Previous" düğmesi, imajlanan makinenin Unknown Computer GUID'ini çalmasına yol açabilir.<a class="ref" href="#k19">[19]</a><br><a class="go" href="#osd">OSD derinliği</a></li>
+    <li>Plansız terfide pasif site sunucusu 30 dakika bekler; bu sürede sitenin aktif bir site sunucusu yoktur.<a class="ref" href="#k6">[6]</a><br><a class="go" href="#ha">Yüksek erişilebilirlik</a></li>
+    <li>Durum filtre kuralları, gelen mesajın alanlarını parametre olarak verip site sunucusunda program çalıştırabilir.<a class="ref" href="#k36">[36]</a><br><a class="go" href="#filters">Durum filtre kuralları</a></li>
+  </ul>
+</section>
+
+<section id="scale">
+  <h2>Ölçek sayıları</h2>
+  <p class="intro">Microsoft'un desteklediği üst sınırlar; önerilen donanım ve varsayılan ayarlar varsayımıyla.<a class="ref" href="#k12">[12]</a> <span class="tag ms">MS Learn</span></p>
+  <div class="tbl wide">
+    <table>
+      <colgroup><col style="width:38%"><col style="width:62%"></colgroup>
+      <thead><tr><th>Bileşen</th><th>Desteklenen üst sınır</th></tr></thead>
+      <tbody>
+        <tr><td>Central administration site</td><td>25 alt primary site; 700.000'e kadar Windows istemci</td></tr>
+        <tr><td>Primary site</td><td>150.000 istemci (tek başına primary'de 175.000); 250 secondary site; 15 yönetim noktası</td></tr>
+        <tr><td>Secondary site</td><td>15.000 istemci</td></tr>
+        <tr><td>Dağıtım noktaları, site başına</td><td>250 DP ve ek olarak 2.000 pull DP; bir primary ve secondary'leri toplamda 5.000 DP</td></tr>
+        <tr><td>Tek bir DP</td><td>4.000 istemci; toplam 10.000 paket ve uygulama</td></tr>
+        <tr><td>Tek bir MP</td><td>25.000 istemci</td></tr>
+        <tr><td>Software update point</td><td>Site sunucusuyla aynı makinede 25.000; ayrı sunucuda ve ayarlanmışsa 150.000</td></tr>
+        <tr><td>Artımlı koleksiyon (öneri)</td><td>Yaklaşık 200<a class="ref" href="#k29">[29]</a></td></tr>
+        <tr><td>Güncelleme dağıtımı (öneri)</td><td>Dağıtım başına 1.000 güncelleme<a class="ref" href="#k13">[13]</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="kaynak" class="sources">
+  <h2>Kaynaklar</h2>
+  <p class="muted small">Bağlantılar internet gerektirir; sayfanın kendisi gerektirmez.</p>
+  <ol>
+    <li id="k1"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/support/tools">Configuration Manager tools</a></li>
+    <li id="k2"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/plan-design/hierarchy/the-content-library">The content library in Configuration Manager</a></li>
+    <li id="k3"><span class="tag blog">MS blog</span><a href="https://techcommunity.microsoft.com/blog/coreinfrastructureandsecurityblog/configmgr-avoiding-remote-management-point-pitfalls/4102508">ConfigMgr: Avoiding remote management point pitfalls</a></li>
+    <li id="k4"><span class="tag ms">MS Support</span><a href="https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/setup-migrate-backup-recovery/understand-troubleshoot-updates-servicing">Understand and troubleshoot Updates and Servicing in Configuration Manager</a></li>
+    <li id="k5"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/manage/hierarchy-maintenance-tool-preinst.exe">Hierarchy Maintenance Tool (Preinst.exe)</a></li>
+    <li id="k6"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/deploy/configure/site-server-high-availability">Site server high availability</a></li>
+    <li id="k7"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/develop/adminservice/overview">What is the administration service?</a></li>
+    <li id="k8"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/osd/get-started/prepare-site-system-roles-for-operating-system-deployments">Prepare site system roles for OS deployments (RamDisk TFTP)</a></li>
+    <li id="k9"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/osd/understand/task-sequence-variables">Task sequence variables</a></li>
+    <li id="k10"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/osd/understand/using-task-sequence-variables">How to use task sequence variables</a></li>
+    <li id="k11"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/osd/understand/provisioning-mode">Provisioning mode</a></li>
+    <li id="k12"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/plan-design/configs/size-and-scale-numbers">Size and scale numbers</a></li>
+    <li id="k13"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/sum/plan-design/software-updates-best-practices">Best practices for software updates</a></li>
+    <li id="k14"><span class="tag ms">MS Support</span><a href="https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/windows-server-update-services-best-practices">Windows Server Update Services best practices</a></li>
+    <li id="k15"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/plan-design/hierarchy/ports">Ports used in Configuration Manager</a></li>
+    <li id="k16"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/deploy/configure/database-replicas-for-management-points">Database replicas for management points</a></li>
+    <li id="k17"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/manage/data-transfers-between-sites">Data transfers between sites</a></li>
+    <li id="k18"><span class="tag ms">MS Support</span><a href="https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/data-transfer-sites/troubleshoot-database-replication-service-issues">Troubleshoot database replication service issues</a></li>
+    <li id="k19"><span class="tag ms">MS Support</span><a href="https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/os-deployment/unknown-computer-object-guid-stolen">A client computer can steal the GUID of an Unknown Computer object</a></li>
+    <li id="k20"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/clients/manage/manage-clients">How to manage clients (conflicting records, duplicate hardware identifiers)</a></li>
+    <li id="k21"><span class="tag blog">MS blog, 2014</span><a href="https://techcommunity.microsoft.com/t5/Configuration-Manager-Archive/ConfigMgr-2012-Hardware-Inventory-Resync-and-BADMIF-Internals/ba-p/339939">ConfigMgr 2012 Hardware Inventory Resync and BADMIF Internals</a></li>
+    <li id="k22"><span class="tag qa">MS Q&amp;A</span><a href="https://learn.microsoft.com/en-us/answers/a/1070067">Hardware inventory delta mismatch behaviour since 2107 (Microsoft çalışanı yanıtı)</a></li>
+    <li id="k23"><span class="tag ms">MS Support</span><a href="https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/client-management/hardware-inventory-fails">Hardware inventory fails and SMSexec.exe shows high CPU</a></li>
+    <li id="k24"><span class="tag ms">MS Support</span><a href="https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/update-management/state-messaging-description">Description of state messaging in Configuration Manager</a></li>
+    <li id="k25"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/manage/cmpivot-tsg">Troubleshooting CMPivot</a></li>
+    <li id="k26"><span class="tag ms">MS Support</span><a href="https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/components-and-threads">Components and threads for content distribution</a></li>
+    <li id="k27"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/plan-design/hierarchy/package-transfer-manager">Package Transfer Manager</a></li>
+    <li id="k28"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/clients/manage/collections/collection-evaluation">Collection evaluation</a></li>
+    <li id="k29"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/clients/manage/collections/best-practices-for-collections">Best practices for collections</a></li>
+    <li id="k30"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/intune/configmgr/core/servers/manage/reference-for-maintenance-tasks">Reference for maintenance tasks</a></li>
+    <li id="k31"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/manage/backup-and-recovery">Back up a Configuration Manager site</a></li>
+    <li id="k32"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/manage/recover-sites">Recover a Configuration Manager site</a></li>
+    <li id="k33"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/support/policy-spy">Policy Spy</a></li>
+    <li id="k34"><span class="tag ms">MS SDK, eski sürüm</span><a href="https://learn.microsoft.com/en-us/previous-versions/system-center/developer/cc145595(v=msdn.10)">Controlling local policy</a></li>
+    <li id="k35"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/intune/configmgr/develop/core/understand/configuration-manager-schema-view-mapping">Configuration Manager schema view mapping</a></li>
+    <li id="k36"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/manage/use-status-system">Use the status system</a></li>
+    <li id="k37"><span class="tag blog">MS blog, arşiv</span><a href="https://learn.microsoft.com/en-us/archive/blogs/minfangl/status-filter-rules-sample-grant-a-low-right-user-instance-permission-of-a-task-sequence-when-it-is-created">Status filter rules sample</a></li>
+    <li id="k38"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/manage/post-in-console-updates">After the site updates</a></li>
+    <li id="k39"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/manage/update-reset-tool">Update reset tool</a></li>
+    <li id="k40"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/sum/deploy-use/software-updates-maintenance">Software updates maintenance</a></li>
+    <li id="k41"><span class="tag ms">MS Support</span><a href="https://support.microsoft.com/help/4490644">The complete guide to WSUS and Configuration Manager SUP maintenance</a></li>
+    <li id="k42"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/plan-design/hierarchy/client-peer-cache">Peer cache for Configuration Manager clients</a></li>
+    <li id="k43"><span class="tag blog">MS blog, arşiv</span><a href="https://learn.microsoft.com/en-us/archive/blogs/ryanan/analyzing-ddr-backlogs">Analyzing DDR backlogs</a></li>
+    <li id="k44"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/plan-design/hierarchy/log-files">Log file reference</a></li>
+    <li id="k45"><span class="tag com">MS Q&amp;A, topluluk yanıtı</span><a href="https://learn.microsoft.com/en-us/answers/questions/372412/management-point-issue">Management point issue (MP test adresleri)</a></li>
+    <li id="k46"><span class="tag com">Topluluk</span><a href="https://techcommunity.microsoft.com/discussions/systemcenter/inboxes---automatic-or-do-i-need-to-deal-with-the-files-in-them/1615285">Inboxes: automatic or do I need to deal with the files in them?</a></li>
+    <li id="k47"><span class="tag com">Topluluk, 2007</span><a href="https://www.windows-noob.com/forums/topic/674-configmgr-2007-inboxes-to-monitor">ConfigMgr 2007 inboxes to monitor</a></li>
+    <li id="k48"><span class="tag ms">MS Services Hub</span><a href="https://learn.microsoft.com/en-us/services-hub/health/remediation-steps-configmgr">Remediation steps for the Configuration Manager management insights</a></li>
+    <li id="k49"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/manage/the-cd.latest-folder">The CD.Latest folder</a></li>
+    <li id="k50"><span class="tag ms">MS Support</span><a href="https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/content-management/troubleshoot-content-distribution">Troubleshoot content distribution</a></li>
+    <li id="k51"><span class="tag blog">MS blog, arşiv</span><a href="https://learn.microsoft.com/en-us/archive/blogs/askcore/high-cpuhigh-memory-in-wsus-following-update-tuesdays">High CPU/High Memory in WSUS following Update Tuesdays</a></li>
+    <li id="k52"><span class="tag ms">MS Support</span><a href="https://learn.microsoft.com/en-us/troubleshoot/mem/configmgr/troubleshoot-wsus-connection-failures">How to troubleshoot WSUS connection failures</a></li>
+    <li id="k53"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/plan-design/hierarchy/content-library-cleanup-tool">Content library cleanup tool</a></li>
+    <li id="k54"><span class="tag blog">MS blog, arşiv</span><a href="https://learn.microsoft.com/en-us/archive/blogs/scotts-it-blog/identifying-and-counting-computers-sending-badmif-files">Identifying and counting computers sending BADMIF files</a></li>
+    <li id="k55"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/develop/core/understand/sqlviews/sql-server-views-configuration-manager">SQL Server views in Configuration Manager</a></li>
+    <li id="k56"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/servers/manage/management-insights">Management insights</a></li>
+    <li id="k57"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/develop/core/understand/sqlviews/hardware-inventory-views-configuration-manager">Hardware inventory views</a></li>
+    <li id="k58"><span class="tag ms">Microsoft, SMS 2003 arşivi</span><a href="https://learn.microsoft.com/en-us/previous-versions/system-center/configuration-manager-2003/cc180197(v=technet.10)">Management point log files (eski sürüm)</a></li>
+    <li id="k59"><span class="tag ms">MS Learn</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/core/plan-design/hierarchy/state-messages">State messages in Configuration Manager</a></li>
+    <li id="k60"><span class="tag blog">MS blog</span><a href="https://techcommunity.microsoft.com/blog/coreinfrastructureandsecurityblog/mecm-how-site-maintenance-tasks-can-make-your-life-much-easier/2134984">MECM: How site maintenance tasks can make your life much easier</a></li>
+    <li id="k61"><span class="tag blog">MS blog, arşiv</span><a href="https://learn.microsoft.com/en-us/archive/blogs/sudheesn/troubleshooting-sccm-part-ii-hardware-inventory">Troubleshooting SCCM Part II: Hardware inventory</a></li>
+    <li id="k62"><span class="tag ms">MS SDK</span><a href="https://learn.microsoft.com/en-us/mem/configmgr/develop/reference/core/clients/client-classes/triggerschedule-method-in-class-sms_client">TriggerSchedule method in class SMS_Client</a></li>
+  </ol>
+  <p class="endnote">Bu sayfa Aralık 2026'da, Configuration Manager current branch belgelerine göre hazırlandı. Kaynakların bir kısmı eski sürümler için yazılmış Microsoft blogları; iç mantık büyük ölçüde aynı kalsa da sürüm notlarını kontrol etmeden üretimde değişiklik yapma. Yardımcı belgeler: <a href="howto.html">Güncelleme sorun giderme (howto.html)</a>, <a href="sccm%20-%20howto.html">SCCM'e giriş (sccm - howto.html)</a>.</p>
+</section>
+
+  </main>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ---------- Veri yolculuğu ---------- */
+  var T = {
+    state: {
+      renk: 'var(--t-state)',
+      adim: [
+        {w:'İstemci', t:'WMI kuyruğu', p:'root\\ccm\\statemsg', l:'StateMessage.log', n:'Bileşen mesajı WMI\'a yazar; durum sistemi 15 dakikada bir gönderilmemişleri toplar.'},
+        {w:'Yönetim noktası', t:'MP_Relay', p:'kuyruk: mp_mp_relayendpoint', l:'MP_Relay.log', n:'Mesaj .SMX dosyasına çevrilir.'},
+        {w:'MP giden kutusu', t:'statemsg.box', p:'MP\\OUTBOXES\\statemsg.box', l:'MPFDM.log', n:'MPFDM dosyayı SMB ile taşır; dosya başına yaklaşık 15 gidiş-dönüş.', opt:1},
+        {w:'Site sunucusu', t:'Gelen kutusu', p:'inboxes\\auth\\statesys.box\\incoming', n:'İşlenemeyen dosya aynı yerdeki corrupt klasörüne taşınır.'},
+        {w:'İşleyen thread', t:'SMS_STATE_SYSTEM', p:'Loader Threads = 4 (varsayılan)', l:'statesys.log', n:'Seri numarası boşlukları SR_MissingMessageRanges tablosuna yazılır.'},
+        {w:'SQL', t:'Uyumluluk verisi', p:'v_StateNames ile çözülür', n:'Güncelleme uyumluluk raporları ve konsol sayıları buradan gelir.'}
+      ],
+      tik: 'Tıkanma genellikle iki yerde olur: uzak MP ile yüksek gecikme (3. durak) ya da site sunucusunda yavaş işleme (5. durak). Önce statemsg.box ve statesys.box\\incoming klasörlerindeki dosya sayısına bak.',
+      git: '#state', gitAd: 'Durum mesajları'
+    },
+    hinv: {
+      renk: 'var(--t-hinv)',
+      adim: [
+        {w:'İstemci', t:'Envanter ajanı', p:'WMI ve kayıt defteri taraması: Full, Delta ya da ReSync', l:'InventoryAgent.log', n:'Rapor türü logda ReportType= olarak görünür.'},
+        {w:'Yönetim noktası', t:'MP_HinvEndpoint', p:'XML rapor → .MIF', l:'MP_Hinv.log', n:'MP site sunucusundaysa dosya doğrudan dataldr.box\'a yazılır.'},
+        {w:'MP giden kutusu', t:'Envanter kutusu', p:'MP\\OUTBOXES\\…', l:'MPFDM.log', n:'Uzak MP\'de türün kutusunda bekler, MPFDM taşır.', opt:1},
+        {w:'Site sunucusu', t:'Gelen kutusu', p:'inboxes\\auth\\dataldr.box\\process', n:'process altında birikme: SQL erişimi ya da yapılandırma sorunu.'},
+        {w:'İşleyen thread', t:'SMS_INVENTORY_DATA_LOADER', p:'reddedilen: dataldr.box\\BADMIFS\\<neden>', l:'dataldr.log', n:'2107+: delta uyuşmazlığında rapor üç güne kadar bekletilir, sonra resync istenir.'},
+        {w:'SQL', t:'Envanter view\'ları', p:'v_GS_* güncel, v_HS_* geçmiş', n:'Envanter genişletilmişse view\'lar siteden siteye farklıdır.'}
+      ],
+      tik: 'Tıkanma: dataldr.box\\process birikmesi (SQL tarafı; global "no count" seçeneğini kontrol et) ya da BADMIFS\'e sürekli akan raporlar. BADMIFS\'te tek tük dosya normaldir; eğilime bak.',
+      git: '#site', gitAd: 'Bozuk dosyalar'
+    },
+    ddr: {
+      renk: 'var(--t-ddr)',
+      adim: [
+        {w:'İstemci', t:'Heartbeat', p:'Discovery Data Collection Cycle', l:'InventoryAgent.log', n:'Varsayılan heartbeat aralığı 7 gün.'},
+        {w:'Yönetim noktası', t:'MP_Ddr', p:'XML DDR → .DDR', l:'MP_Ddr.log', n:'Eski Microsoft belgesine göre bu adımın sorunları da burada görünür.'},
+        {w:'MP giden kutusu', t:'DDR.BOX', p:'MP\\OUTBOXES\\DDR.BOX', l:'MPFDM.log', n:'MPFDM taşır.', opt:1},
+        {w:'Site sunucusu', t:'Gelen kutusu', p:'inboxes\\auth\\ddm.box (kullanıcı DDR\'ları: \\userddrsonly)', n:'AD keşfi gibi diğer keşif yöntemlerinin DDR\'ları da aynı kuyruğa düşer.'},
+        {w:'İşleyen thread', t:'SMS_DISCOVERY_DATA_MANAGER', p:'Keşif kayıtlarını veritabanına işler', l:'ddm.log', n:'Birikmenin en sık nedeni gerçek zamanlı AV taraması ve disk.'},
+        {w:'SQL', t:'Keşif verisi', p:'v_R_System, v_RA_System_*', n:'Delete Aged Discovery Data bu veriyi yaşına göre siler.'}
+      ],
+      tik: 'Tıkanma: ddm.box birikmesi. Microsoft\'un deneyimine göre en sık neden antivirüs ve yavaş disk; Process Monitor ile işlemi yavaşlatan süreç aranabilir.',
+      git: '#site', gitAd: 'Kuyruğu tıkayan nedenler'
+    },
+    status: {
+      renk: 'var(--t-status)',
+      adim: [
+        {w:'İstemci ya da site sistemi', t:'Bileşen olayı', p:'Örn. yazılım dağıtımı, istemci kurulumu', n:'Status mesajı bir iş akışını izler; istemcinin anlık hâlini değil.'},
+        {w:'Yönetim noktası', t:'MP_Status', p:'.SVF dosyası', l:'MP_Status.log', n:'Status mesajlarını çevirip site sunucusuna kopyalar.'},
+        {w:'MP giden kutusu', t:'Status kutusu', p:'MP\\OUTBOXES\\…', l:'MPFDM.log', n:'MPFDM taşır.', opt:1},
+        {w:'Site sunucusu', t:'Gelen kutusu', p:'inboxes\\statmgr.box\\statmsgs', n:'Birikme: Status Manager çok fazla mesajla uğraşıyor ya da takıldı.'},
+        {w:'İşleyen thread', t:'SMS_STATUS_MANAGER', p:'Filtre kuralları öncelik sırasıyla', l:'statmgr.log', n:'Kural program çalıştırabilir, üst siteye iletebilir ya da özetleyicilere göndermeyebilir.'},
+        {w:'SQL', t:'Status mesajları', p:'v_StatusMessage, v_StatMsgInsStrings', n:'Saklama süresini filtre kuralları belirler.'}
+      ],
+      tik: 'Status mesajı hattı, olay tabanlı otomasyonun da kapısıdır: 5. duraktaki filtre kuralları gelen mesaja göre site sunucusunda program çalıştırabilir.',
+      git: '#filters', gitAd: 'Durum filtre kuralları'
+    },
+    pivot: {
+      renk: 'var(--t-pivot)',
+      adim: [
+        {w:'Konsol', t:'SMS Provider', p:'client operation 145, ClientAction tablosu', l:'smsprov.log', n:'ClientOperationID burada doğar.'},
+        {w:'Site sunucusu ve MP', t:'Bildirim yöneticisi', p:'TaskGUID ve PushID', l:'bgbmgr.log, BgbServer.log', n:'CAS\'tan gelen sorgu primary\'ye hızlı kanal aboneliğiyle ulaşır.'},
+        {w:'İstemci', t:'Görev alındı', p:'tasktype=15', l:'CcmNotificationAgent.log', n:'TCP 10123; olmazsa HTTP ya da HTTPS.'},
+        {w:'İstemci', t:'Betik çalışır', p:'80 KB altı: hızlı dönüş', l:'Scripts.log', n:'“(fast)” yoksa sonuç durum mesajı yolundan gider.'},
+        {w:'Yönetim noktası', t:'Yanıt aktarımı', p:'mesaj kimliği atanır', l:'MP_RelayMsgMgr.log', n:'Ayrıntılı log açık olmalı.'},
+        {w:'Site sunucusu', t:'Mesaj işleme motoru', p:'MPE_RequestMessages_Instant', l:'SMS_MESSAGE_PROCESSING_ENGINE.log', n:'Takılan mesaj tabloda kalır; Exception sütununa bak.'},
+        {w:'SQL', t:'Sonuç', p:'vSMS_CMPivotStatus', n:'TaskID ile sorgulanır.'}
+      ],
+      tik: 'Yavaş CMPivot için ilk test: istemcideki Scripts.log\'da "(fast)" var mı? Yoksa sonuç 80 KB\'ı aşmış ve durum mesajı kuyruğuna girmiştir.',
+      git: '#fast', gitAd: 'Hızlı kanal ve CMPivot'
+    }
+  };
+
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function yol(s){ return esc(s).replace(/\\/g,'\\<wbr>'); }
+
+  var route = document.getElementById('route');
+  var foot  = document.getElementById('trfoot');
+  var chips = Array.prototype.slice.call(document.querySelectorAll('.chip'));
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var timers = [];
+
+  function goster(k){
+    var d = T[k]; if(!d) return;
+    timers.forEach(clearTimeout); timers = [];
+    chips.forEach(function(c){ c.setAttribute('aria-pressed', c.getAttribute('data-t') === k ? 'true' : 'false'); });
+    route.innerHTML = d.adim.map(function(a){
+      return '<li class="st' + (a.opt ? ' opt' : '') + '" style="--c:' + d.renk + '">' +
+        '<div class="st-bar"><span class="st-dot" aria-hidden="true"></span></div>' +
+        '<p class="st-where">' + esc(a.w) + '</p>' +
+        '<p class="st-title">' + esc(a.t) + '</p>' +
+        '<p class="st-path">' + yol(a.p) + '</p>' +
+        (a.l ? '<p class="st-log">' + esc(a.l) + '</p>' : '') +
+        '<p class="st-note">' + esc(a.n) + '</p></li>';
+    }).join('');
+    foot.style.borderLeftColor = d.renk;
+    foot.innerHTML = '<p><b>Nerede tıkanır?</b> ' + esc(d.tik) + '</p><a href="' + d.git + '">' + esc(d.gitAd) + ' bölümü</a>';
+    var items = route.querySelectorAll('.st');
+    if (reduce) {
+      Array.prototype.forEach.call(items, function(li){ li.classList.add('lit'); });
+    } else {
+      Array.prototype.forEach.call(items, function(li, i){
+        timers.push(setTimeout(function(){ li.classList.add('lit'); }, 90 + i * 140));
+      });
+    }
+  }
+  chips.forEach(function(c){ c.addEventListener('click', function(){ goster(c.getAttribute('data-t')); }); });
+  goster('state');
+
+  /* ---------- Kopyala düğmeleri ---------- */
+  Array.prototype.forEach.call(document.querySelectorAll('.code'), function(box){
+    var pre = box.querySelector('pre'); if(!pre) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'copy'; b.textContent = 'Kopyala';
+    b.addEventListener('click', function(){
+      var txt = pre.innerText;
+      var ok = function(){ b.textContent = 'Kopyalandı'; setTimeout(function(){ b.textContent = 'Kopyala'; }, 1400); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(ok, function(){ fallback(txt); ok(); });
+      } else { fallback(txt); ok(); }
+    });
+    box.appendChild(b);
+  });
+  function fallback(t){
+    var ta = document.createElement('textarea'); ta.value = t; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); }catch(e){} document.body.removeChild(ta);
+  }
+
+  /* ---------- Log tablosu araması ---------- */
+  var q = document.getElementById('logq'), n = document.getElementById('logn');
+  var rows = Array.prototype.slice.call(document.querySelectorAll('#logt tbody tr'));
+  function tr(s){ return s.toLocaleLowerCase('tr').replace(/ı/g,'i').replace(/ş/g,'s').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ö/g,'o').replace(/ç/g,'c'); }
+  var idx = rows.map(function(r){ return tr(r.textContent); });
+  function filtre(){
+    var v = tr(q.value.trim()), say = 0;
+    rows.forEach(function(r, i){ var g = !v || idx[i].indexOf(v) !== -1; r.hidden = !g; if (g) say++; });
+    n.textContent = say + ' / ' + rows.length;
+  }
+  q.addEventListener('input', filtre); filtre();
+
+  /* ---------- İçindekiler vurgusu ---------- */
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+  var map = {};
+  links.forEach(function(a){ map[a.getAttribute('href').slice(1)] = a; });
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function(es){
+      es.forEach(function(e){
+        if (e.isIntersecting) {
+          links.forEach(function(a){ a.classList.remove('active'); });
+          var a = map[e.target.id]; if (a) a.classList.add('active');
+        }
+      });
+    }, {rootMargin:'-20% 0px -70% 0px'});
+    Array.prototype.forEach.call(document.querySelectorAll('main > section[id]'), function(s){ io.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCCM WQL — BuildExt / UBR Karşılaştırma Rehberi</title>
+<style>
+:root{
+  --bg:#f5f7fa; --card:#ffffff; --text:#1c2330; --muted:#5a6476; --line:#e1e6ed;
+  --accent:#2563eb; --accent-soft:#e9f0fe;
+  --ok:#15803d; --ok-soft:#e6f5ec; --bad:#c0262d; --bad-soft:#fdeced; --warn:#a15c07; --warn-soft:#fdf4e2;
+  --code-bg:#0f172a; --code-text:#e2e8f0; --kw:#c4b5fd; --str:#86efac; --op:#fdba74; --pct:#f9a8d4; --ann:#93c5fd;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0d1117; --card:#161b22; --text:#e6edf3; --muted:#9aa5b4; --line:#2a313c;
+    --accent:#60a5fa; --accent-soft:#15233a;
+    --ok:#4ade80; --ok-soft:#10261a; --bad:#f87171; --bad-soft:#2d1517; --warn:#fbbf24; --warn-soft:#2a2210;
+    --code-bg:#0a0e14;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:62px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.62 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+code,pre,.mono,textarea{font-family:ui-monospace,"Cascadia Mono","Cascadia Code",Consolas,"Liberation Mono",Menlo,monospace}
+.wrap{max-width:1000px;margin:0 auto;padding:0 20px}
+a{color:var(--accent)}
+
+header.hero{background:var(--card);border-bottom:1px solid var(--line);padding:38px 0 26px}
+.eyebrow{font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 10px}
+.lead{color:var(--muted);font-size:1.05rem;margin:0 0 20px;max-width:800px}
+.tldr{background:var(--accent-soft);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.tldr h2{font-size:1rem;margin:0 0 8px}
+.tldr ol{margin:0;padding-left:20px}
+.tldr li{margin:3px 0}
+
+nav.toc{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--line)}
+nav.toc ul{list-style:none;margin:0 auto;padding:9px 20px;display:flex;gap:6px;overflow-x:auto;white-space:nowrap;max-width:1000px}
+nav.toc a{display:inline-block;text-decoration:none;color:var(--muted);font-size:.86rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line)}
+nav.toc a:hover{color:var(--accent);border-color:var(--accent)}
+
+section{padding:38px 0 6px}
+h2{font-size:1.45rem;line-height:1.3;margin:0 0 14px;display:flex;align-items:center;gap:10px}
+.num{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-size:.95rem;flex:none}
+@media (prefers-color-scheme: dark){.num{color:#0d1117}}
+h3{font-size:1.1rem;margin:28px 0 10px}
+h4{margin:0 0 8px;font-size:.98rem}
+p{margin:10px 0}
+p code,li code,td code,h3 code,h4 code,summary code,.inl{background:var(--accent-soft);padding:1px 5px;border-radius:4px;font-size:.88em;white-space:nowrap}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:14px 0}
+.card.bad{border-top:4px solid var(--bad)}
+.card.warn{border-top:4px solid var(--warn)}
+.card h4{margin-bottom:6px}
+
+.callout{border-left:4px solid var(--accent);background:var(--accent-soft);padding:12px 16px;border-radius:0 10px 10px 0;margin:14px 0}
+.callout.warn{border-color:var(--warn);background:var(--warn-soft)}
+.callout.bad{border-color:var(--bad);background:var(--bad-soft)}
+.callout.ok{border-color:var(--ok);background:var(--ok-soft)}
+.callout p:first-child{margin-top:0}.callout p:last-child{margin-bottom:0}
+
+.expr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0}
+.expr code{font-size:1.02rem;background:none;padding:0}
+.expr .arrow{color:var(--muted)}
+.expr .expl{color:var(--muted);font-size:.92rem;flex-basis:100%}
+
+/* Kod blokları */
+.codebox{position:relative;margin:12px 0}
+.codebox .cap{font-size:.76rem;color:var(--muted);margin:0 0 5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+pre.code{background:var(--code-bg);color:var(--code-text);border-radius:10px;padding:14px 16px;overflow-x:auto;font-size:13.5px;line-height:1.65;margin:0;tab-size:4}
+pre.code.has-copy{padding-top:42px}
+.codebox .copy{position:absolute;right:8px;background:rgba(255,255,255,.08);color:#e2e8f0;border-color:rgba(255,255,255,.22)}
+.codebox .copy:hover{background:rgba(255,255,255,.16)}
+.kw{color:var(--kw);font-weight:600}
+.str{color:var(--str)}
+.op{color:var(--op);font-weight:700}
+.pct{color:var(--pct);font-weight:700}
+.ann{color:var(--ann);font-weight:700}
+.us{background:rgba(250,204,21,.22);color:#facc15;box-shadow:inset 0 0 0 1px rgba(250,204,21,.7);border-radius:2px;margin-right:2px}
+mark.chg{background:rgba(96,165,250,.32);color:inherit;outline:1.5px solid rgba(147,197,253,.95);border-radius:3px}
+.legend{font-size:.84rem;color:var(--muted);margin:6px 0 0}
+.legend .sw{display:inline-block;font-family:ui-monospace,Consolas,monospace;background:var(--code-bg);color:var(--code-text);padding:0 6px;border-radius:4px;margin:0 2px}
+.diffpair{display:grid;gap:10px}
+
+/* Tablolar */
+.tw{overflow-x:auto;margin:12px 0;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+th,td{padding:8px 11px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+th{background:var(--accent-soft);font-weight:600;white-space:nowrap}
+td.c,th.c{text-align:center}
+.yes{color:var(--ok);font-weight:700}.no{color:var(--muted)}
+
+/* Rozetler */
+.b{display:inline-block;padding:1px 9px;border-radius:999px;font-size:.8rem;font-weight:600;white-space:nowrap}
+.b.in{background:var(--warn-soft);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent)}
+.b.out{background:var(--ok-soft);color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 30%,transparent)}
+.b.na{background:var(--line);color:var(--muted)}
+.v{font-weight:700;font-size:.85rem;white-space:nowrap}
+.v.ok{color:var(--ok)}.v.bad{color:var(--bad)}
+.tf{font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:.85rem;padding:0 6px;border-radius:4px}
+.tf.t{background:var(--ok-soft);color:var(--ok)}.tf.f{background:var(--bad-soft);color:var(--bad)}
+
+/* Karar akışı */
+.flow{margin:18px 0}
+.flow-top{max-width:460px;margin:0 auto;text-align:center;padding:12px 16px;border:2px solid var(--accent);border-radius:12px;background:var(--card);font-weight:600}
+.flow-top small{display:block;font-weight:400;color:var(--muted)}
+.flow-arrow{text-align:center;color:var(--muted);font-size:1.4rem;line-height:1;margin:8px 0}
+.flow-br{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:720px){.flow-br{grid-template-columns:1fr}}
+.br{border-radius:12px;padding:12px 14px;border:1px solid var(--line);background:var(--card);text-align:center}
+.br h4{margin:0 0 4px;font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.br .big{font-weight:700;margin:2px 0 8px}
+.br.in{border-top:5px solid var(--warn)}.br.cmp{border-top:5px solid var(--accent)}.br.out{border-top:5px solid var(--ok)}
+.br code{font-size:.82rem;background:var(--accent-soft);padding:2px 6px;border-radius:4px;display:inline-block}
+.usl{background:rgba(250,204,21,.28);box-shadow:inset 0 0 0 1px rgba(202,138,4,.8);color:#a16207;border-radius:2px;margin-right:2px}
+@media (prefers-color-scheme: dark){.usl{color:#facc15;background:rgba(250,204,21,.18)}}
+
+/* Karakter karşılaştırma */
+.cc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto;margin:12px 0}
+.cc-row{display:flex;gap:3px;margin:5px 0;align-items:center}
+.cc-lbl{min-width:52px;font-weight:700;color:var(--muted);font-size:.85rem;flex:none}
+.ch{display:inline-grid;place-items:center;width:1.75em;height:2.05em;border-radius:6px;font-family:ui-monospace,Consolas,monospace;font-weight:700;border:1px solid var(--line);flex:none;font-size:.95rem}
+.ch.same{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.ch.diff{background:var(--bad);color:#fff;border-color:var(--bad)}
+.ch.rest{opacity:.35}
+.ch.end{border-style:dashed;color:var(--muted);font-weight:400}
+.cc-note{margin-top:10px;font-size:.93rem}
+
+/* Formlar */
+button{font:inherit;font-size:.88rem;border:1px solid var(--line);background:var(--card);color:var(--text);padding:6px 12px;border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme: dark){button.primary{color:#0d1117}}
+button.icon{padding:3px 9px;color:var(--muted)}
+button.chip{font-size:.8rem;padding:4px 10px;border-radius:999px}
+input[type=text],textarea{font-size:.92rem;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--text);width:100%}
+input[type=text]:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+input.invalid{border-color:var(--bad);background:var(--bad-soft)}
+label.f{display:block;font-size:.82rem;font-weight:600;color:var(--muted);margin-bottom:4px}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:620px){.frow{grid-template-columns:1fr}}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.toolbar .sp{flex:1}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:.88rem;color:var(--muted);cursor:pointer}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#genTable td{padding:6px 8px}
+#genTable td.digits{white-space:nowrap;font-size:.85rem;color:var(--muted)}
+#genTable td.digits .usv{font-family:ui-monospace,Consolas,monospace;background:var(--code-bg);padding:1px 5px;border-radius:4px;margin-left:6px}
+#genTable input[data-k=build]{width:96px}
+#genTable input[data-k=ubr]{width:96px}
+.msg{font-size:.88rem;margin:8px 0}
+.msg.err{color:var(--bad)}.msg.okm{color:var(--ok)}
+.warnlist{margin:8px 0;padding:10px 14px 10px 32px;background:var(--warn-soft);border-radius:8px;font-size:.9rem;color:var(--warn)}
+.warnlist:empty{display:none}
+
+/* Test sonuçları */
+.res-grid{display:grid;gap:12px;margin:14px 0}
+.res{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.res.okb{border-left:5px solid var(--ok)}.res.badb{border-left:5px solid var(--bad)}.res.truth{border-left:5px solid var(--accent)}
+ol.steps{margin:6px 0;padding-left:0;list-style:none}
+ol.steps li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:start;padding:7px 0;border-bottom:1px dashed var(--line)}
+ol.steps li:last-child{border-bottom:none}
+ol.steps .sn{font-weight:700;color:var(--accent);font-size:1.05rem}
+ol.steps .sx{font-size:.88rem}
+ol.steps .sx code{white-space:normal;word-break:break-all}
+ol.steps .why{display:block;color:var(--muted);font-size:.84rem;margin-top:2px}
+.formula{font-family:ui-monospace,Consolas,monospace;font-size:.92rem;background:var(--accent-soft);padding:8px 10px;border-radius:8px;margin:10px 0}
+tr.wrongrow td.oldc{background:var(--bad-soft)}
+tr.wrongrow2 td.newc{background:var(--bad-soft)}
+.summary{font-size:.93rem;margin:8px 0}
+
+/* SSS */
+.faq details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 16px;margin:8px 0}
+.faq summary{cursor:pointer;font-weight:600}
+.faq details[open] summary{margin-bottom:6px}
+
+footer{margin-top:40px;padding:22px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
+ul.tight li,ol.tight li{margin:4px 0}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">SCCM / ConfigMgr · WQL koleksiyon sorgusu</p>
+    <h1>BuildExt (UBR) karşılaştırma rehberi</h1>
+    <p class="lead">UBR 4 basamaktan 5 basamağa geçtiğinde (ör. 9168 → 10251) <code class="inl">BuildExt &lt; "…"</code> karşılaştırması neden bozuluyor, sorgu nasıl düzeltildi ve her yeni güncellemede neyi değiştirmeniz gerekiyor? Bu sayfa hepsini örneklerle anlatıyor. İçinde bir sorgu üretici ve test aracı da var; dosya internet bağlantısı olmadan çalışır.</p>
+    <div class="tldr">
+      <h2>Kısaca</h2>
+      <ol>
+        <li><b>Yeni kümülatif güncelleme çıktıysa:</b> ilgili satırda yalnızca <b>eşik sayısını</b> değiştirin (ör. <code>10251</code> → <code>10300</code>).</li>
+        <li><b>Eşiğin basamak sayısı değiştiyse</b> (ör. <code>9168</code> → <code>10300</code>): satırdaki <b>2 yerde alt çizgi sayısını</b> da yeni basamak sayısına eşitleyin (<code>____</code> → <code>_____</code>).</li>
+        <li><b>Yeni bir build ekliyorsanız:</b> bir satırı kopyalayın, build numarasını <b>4 yerde</b>, eşiği <b>1 yerde</b> değiştirin, satırın başına <code>or</code> koyun.</li>
+        <li>Her değişiklikten sonra sorguyu önce bir <b>test koleksiyonunda</b> doğrulayın.</li>
+      </ol>
+    </div>
+  </div>
+</header>
+
+<nav class="toc" aria-label="İçindekiler">
+  <ul>
+    <li><a href="#sorun">1 · Sorun</a></li>
+    <li><a href="#neden">2 · Neden</a></li>
+    <li><a href="#cozum">3 · Çözüm mantığı</a></li>
+    <li><a href="#anatomi">4 · Satır anatomisi</a></li>
+    <li><a href="#sorgu">5 · Tam sorgu</a></li>
+    <li><a href="#guncelleme">6 · Yeni güncelleme çıkınca</a></li>
+    <li><a href="#uretici">7 · Sorgu üretici</a></li>
+    <li><a href="#test">8 · Test aracı</a></li>
+    <li><a href="#sss">9 · SSS</a></li>
+  </ul>
+</nav>
+
+<main class="wrap">
+
+<!-- 1 -->
+<section id="sorun">
+  <h2><span class="num">1</span>Sorun: BuildExt bir metin (string) alanı</h2>
+  <p><code>SMS_R_System.BuildExt</code> değeri <code>10.0.26200.10251</code> biçiminde tutulur ve bir <b>metindir</b>, sayı değildir. WQL'de <code>&lt;</code> operatörü metinleri sayısal olarak değil, <b>alfabetik (sözlük sırasına göre)</b> karşılaştırır. UBR (sondaki sayı) 4 basamaktan 5 basamağa geçtiği anda bu sıralama bozulur:</p>
+  <div class="expr">
+    <code>"10.0.26200.10251" &lt; "10.0.26200.9168"</code>
+    <span class="arrow">→</span>
+    <span class="tf t">true</span>
+    <span class="expl">Sayısal olarak 10251 &gt; 9168 olduğu hâlde metin karşılaştırması tersini söylüyor.</span>
+  </div>
+  <p>Bu durum iki yönde de hataya yol açar:</p>
+  <div class="grid2">
+    <div class="card warn">
+      <h4>Yanlış alarm (yanlış pozitif)</h4>
+      <p>Eşik hâlâ <code>9168</code> iken cihaz <code>10251</code>'e güncellenmişse <code>"…10251" &lt; "…9168"</code> → <b>true</b> olur. Güncel cihaz "eski" sayılır ve koleksiyona girer. Sonuç gereksiz dağıtım ve şişkin rapor olur.</p>
+    </div>
+    <div class="card bad">
+      <h4>Gözden kaçan cihaz (yanlış negatif) — daha tehlikeli</h4>
+      <p>Eşiği <code>10251</code> yaptığınızda <code>9168</code>'de kalmış cihaz için <code>"…9168" &lt; "…10251"</code> → <b>false</b> olur. Güncellenmemiş cihaz koleksiyona <b>girmez</b> ve gözden kaçar.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section id="neden">
+  <h2><span class="num">2</span>Neden böyle? Karakter karakter karşılaştırma</h2>
+  <p>Metin karşılaştırması soldan sağa ilerler ve <b>ilk farklı karakterde</b> kararını verir. O karakterden sonra ne geldiğine ve metnin ne kadar uzun olduğuna hiç bakmaz.</p>
+  <div id="ccDemo1"></div>
+  <p>Aynı şeyi dosya adlarında da görürsünüz: alfabetik sıralamada <code>dosya10</code>, <code>dosya9</code>'dan önce gelir, çünkü ilk farklı karakter <code>1</code> ile <code>9</code>'dur.</p>
+  <p>Peki iki UBR <b>aynı uzunlukta</b> olsaydı?</p>
+  <div id="ccDemo2"></div>
+  <div class="callout ok">
+    <p><b>Çözümün dayandığı gözlem:</b> Rakam dizileri <b>aynı uzunluktaysa</b> metin karşılaştırması sayısal karşılaştırmayla birebir aynı sonucu verir. <code>"10251" &lt; "10300"</code> hem metin hem sayı olarak doğrudur. Sorun yalnızca <b>uzunluklar farklı</b> olduğunda çıkar. (UBR'lerde baştaki sıfır olmadığı için bu kural hep geçerlidir.)</p>
+  </div>
+</section>
+
+<!-- 3 -->
+<section id="cozum">
+  <h2><span class="num">3</span>Çözüm mantığı: önce basamak sayısı, sonra karşılaştırma</h2>
+  <p>WQL'de <code>CAST</code>, <code>CONVERT</code> ya da <code>SUBSTRING</code> yok; metni sayıya çeviremeyiz. Ama UBR'nin <b>kaç basamaklı</b> olduğunu <code>LIKE</code> joker karakterleriyle ölçebiliriz. Böylece mantık üç duruma ayrılır:</p>
+
+  <div class="flow">
+    <div class="flow-top">Cihazın UBR'si kaç basamaklı?<small>Eşiğin basamak sayısıyla kıyaslanır</small></div>
+    <div class="flow-arrow">↓</div>
+    <div class="flow-br">
+      <div class="br in">
+        <h4>Eşikten az basamak</h4>
+        <div class="big">Kesin daha eski</div>
+        <div><span class="b in">Listeye girer</span></div>
+        <p style="margin:10px 0 0"><code>not like "…._____%"</code></p>
+      </div>
+      <div class="br cmp">
+        <h4>Eşikle aynı basamak</h4>
+        <div class="big">Metin karşılaştırması güvenli</div>
+        <div><b>&lt;</b> ile karar verilir</div>
+        <p style="margin:10px 0 0"><code>like "…._____" and &lt; "…"</code></p>
+      </div>
+      <div class="br out">
+        <h4>Eşikten fazla basamak</h4>
+        <div class="big">Kesin daha yeni</div>
+        <div><span class="b out">Girmez</span></div>
+        <p style="margin:10px 0 0;font-size:.85rem;color:var(--muted)">Hiçbir koşul sağlanmaz</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>LIKE joker karakterleri</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Joker</th><th>Anlamı</th><th>Örnek</th></tr></thead>
+    <tbody>
+      <tr><td><code>_</code> (alt çizgi)</td><td><b>Tam olarak 1</b> karakter</td><td><code>"ab_"</code> → <code>abc</code> ✓, <code>ab</code> ✗, <code>abcd</code> ✗</td></tr>
+      <tr><td><code>%</code> (yüzde)</td><td><b>0 veya daha fazla</b> karakter</td><td><code>"ab%"</code> → <code>ab</code> ✓, <code>abc</code> ✓, <code>abcdef</code> ✓</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Eşik 10251 (5 basamak) için desenler</h3>
+  <p>Noktadan sonra 5 tane <code>_</code> koyunca "tam 5 karakter" demiş oluruz. Sonuna <code>%</code> eklenince bu "en az 5 karakter" olur; <code>not</code> ile tersine çevirince de "5'ten az karakter" anlamına gelir.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Desen</th><th>Ne demek?</th><th class="c">.712</th><th class="c">.9168</th><th class="c">.10251</th><th class="c">.123456</th></tr></thead>
+    <tbody>
+      <tr><td><code>like "10.0.26200._____"</code></td><td>Noktadan sonra <b>tam 5</b> karakter</td><td class="c no">✗</td><td class="c no">✗</td><td class="c yes">✓</td><td class="c no">✗</td></tr>
+      <tr><td><code>like "10.0.26200._____%"</code></td><td>Noktadan sonra <b>en az 5</b> karakter</td><td class="c no">✗</td><td class="c no">✗</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+      <tr><td><code>not like "10.0.26200._____%"</code></td><td>Noktadan sonra <b>5'ten az</b> karakter</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c no">✗</td><td class="c no">✗</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout">
+    <p>Alt çizgiler ekranda bitişik göründüğü için saymak zordur. Bu sayfadaki kod bloklarında her alt çizgi ayrı bir sarı kutucukla gösteriliyor: <span class="sw legend" style="font-size:1rem"><span class="us">_</span><span class="us">_</span><span class="us">_</span><span class="us">_</span><span class="us">_</span></span> = 5 adet.</p>
+  </div>
+</section>
+
+<!-- 4 -->
+<section id="anatomi">
+  <h2><span class="num">4</span>Bir satırın anatomisi</h2>
+  <p>Sorgudaki her build için bir satır var. 26200 satırını okunaklı olsun diye girintili yazarsak:</p>
+  <div class="codebox">
+<pre class="code" data-hl>(SMS_R_System.Build = "10.0.26200"                               ①
+  and (
+           SMS_R_System.BuildExt not like "10.0.26200._____%"      ②
+        or (
+               SMS_R_System.BuildExt like "10.0.26200._____"       ③
+           and SMS_R_System.BuildExt &lt; "10.0.26200.10251"          ④
+           )
+      )
+)</pre>
+  </div>
+  <ol class="tight">
+    <li><b>① Build filtresi:</b> Satır yalnızca bu build'deki (10.0.26200) cihazlarla ilgilenir.</li>
+    <li><b>② Daha az basamak mı?</b> UBR 5'ten az basamaklıysa (ör. 9168, 712) cihaz kesin olarak eşikten eskidir, doğrudan listeye girer.</li>
+    <li><b>③ Aynı basamak mı?</b> UBR tam 5 basamaklı mı? Öyleyse metin karşılaştırması güvenlidir.</li>
+    <li><b>④ Karşılaştırma:</b> Yalnızca ③ doğruysa anlamlıdır. Aynı uzunluktaki iki metin <code>&lt;</code> ile doğru sıralanır.</li>
+  </ol>
+  <div class="formula">Sonuç = ① VE ( ② VEYA ( ③ VE ④ ) )</div>
+  <p>Yani: <i>"Bu build'deyse <b>ve</b> (UBR eşikten daha az basamaklıysa <b>veya</b> (aynı sayıda basamaklıysa <b>ve</b> metin olarak küçükse))"</i>. UBR eşikten fazla basamaklıysa ② de ③ de yanlış olur ve cihaz listeye girmez.</p>
+
+  <h3>Bir satırda neyi, ne zaman değiştirirsiniz?</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Parça</th><th>Örnek</th><th class="c">Satırda kaç yerde?</th><th>Ne zaman değişir?</th></tr></thead>
+    <tbody>
+      <tr><td>Eşik UBR</td><td><code>10251</code></td><td class="c"><b>1</b></td><td>Her yeni kümülatif güncellemede</td></tr>
+      <tr><td>Alt çizgi sayısı</td><td><code>_____</code></td><td class="c"><b>2</b></td><td>Yalnızca eşiğin <b>basamak sayısı</b> değiştiğinde (4 → 5 gibi)</td></tr>
+      <tr><td>Build numarası</td><td><code>26200</code></td><td class="c"><b>4</b></td><td>Yalnızca yeni bir build satırı eklerken</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout">
+    <p>WQL boşlukları ve satır sonlarını önemsemez. Sorguyu SCCM'de tek satır ya da yukarıdaki gibi girintili tutmanız sonucu değiştirmez. Parantezleri ise silmeyin: her satır <code>)))</code> ile biter ve gruplamayı açıkça belirler.</p>
+  </div>
+</section>
+
+<!-- 5 -->
+<section id="sorgu">
+  <h2><span class="num">5</span>Güncel tam sorgu</h2>
+  <p>26200 ve 26300 için eşik <code>10251</code>, diğer build'ler için mevcut eşikleriniz kullanıldı. Tüm satırlar aynı mantıkla yazıldı; 17763 (9121) ve 14393 (9418) de yakında 10000'i geçeceği için onlar da şimdiden korumalı.</p>
+  <div class="codebox">
+    <button class="copy" data-copy="#q5" style="top:8px">Kopyala</button>
+<pre class="code has-copy" id="q5" data-hl>select SMS_R_SYSTEM.ResourceID, SMS_R_SYSTEM.ResourceType, SMS_R_SYSTEM.Name, SMS_R_SYSTEM.SMSUniqueIdentifier,
+SMS_R_SYSTEM.ResourceDomainORWorkgroup, SMS_R_SYSTEM.Client
+from SMS_R_System
+where
+   (SMS_R_System.Build = "10.0.14393" and (SMS_R_System.BuildExt not like "10.0.14393.____%" or (SMS_R_System.BuildExt like "10.0.14393.____" and SMS_R_System.BuildExt &lt; "10.0.14393.9418")))
+or (SMS_R_System.Build = "10.0.17763" and (SMS_R_System.BuildExt not like "10.0.17763.____%" or (SMS_R_System.BuildExt like "10.0.17763.____" and SMS_R_System.BuildExt &lt; "10.0.17763.9121")))
+or (SMS_R_System.Build = "10.0.19044" and (SMS_R_System.BuildExt not like "10.0.19044.____%" or (SMS_R_System.BuildExt like "10.0.19044.____" and SMS_R_System.BuildExt &lt; "10.0.19044.7663")))
+or (SMS_R_System.Build = "10.0.19045" and (SMS_R_System.BuildExt not like "10.0.19045.____%" or (SMS_R_System.BuildExt like "10.0.19045.____" and SMS_R_System.BuildExt &lt; "10.0.19045.7663")))
+or (SMS_R_System.Build = "10.0.20348" and (SMS_R_System.BuildExt not like "10.0.20348.____%" or (SMS_R_System.BuildExt like "10.0.20348.____" and SMS_R_System.BuildExt &lt; "10.0.20348.5499")))
+or (SMS_R_System.Build = "10.0.22631" and (SMS_R_System.BuildExt not like "10.0.22631.____%" or (SMS_R_System.BuildExt like "10.0.22631.____" and SMS_R_System.BuildExt &lt; "10.0.22631.7517")))
+or (SMS_R_System.Build = "10.0.26100" and (SMS_R_System.BuildExt not like "10.0.26100.____%" or (SMS_R_System.BuildExt like "10.0.26100.____" and SMS_R_System.BuildExt &lt; "10.0.26100.9168")))
+or (SMS_R_System.Build = "10.0.26200" and (SMS_R_System.BuildExt not like "10.0.26200._____%" or (SMS_R_System.BuildExt like "10.0.26200._____" and SMS_R_System.BuildExt &lt; "10.0.26200.10251")))
+or (SMS_R_System.Build = "10.0.26300" and (SMS_R_System.BuildExt not like "10.0.26300._____%" or (SMS_R_System.BuildExt like "10.0.26300._____" and SMS_R_System.BuildExt &lt; "10.0.26300.10251")))</pre>
+  </div>
+  <p class="legend"><span class="sw"><span class="us">_</span></span> alt çizgi = tam 1 karakter · <span class="sw"><span class="pct">%</span></span> = 0 veya daha fazla karakter · Satırlar uzun: yana kaydırarak görebilir ya da 7. bölümde "Okunaklı biçim"i açabilirsiniz.</p>
+  <div class="callout warn">
+    <p><b>26100 eşiği:</b> Windows 11 24H2 (26100) ile 25H2 (26200) aynı aylık güncellemeyi ve aynı UBR'yi alır. 26200 için 10251'i hedefliyorsanız 26100 satırını da muhtemelen <code>10251</code> yapmak ve alt çizgiyi 5'e çıkarmak isteyeceksiniz. Yukarıda sizin mevcut değeriniz (9168) korundu. Nasıl yapılacağı 6. bölümdeki <b>Örnek B</b>'de anlatılıyor; 7. bölümdeki üreticiyle de tek tıkla yapabilirsiniz.</p>
+  </div>
+  <p><b>SCCM konsolunda nereye yapıştırılır?</b> Koleksiyon → <i>Properties</i> → <i>Membership Rules</i> → sorgu kuralı → <i>Edit Query Statement</i> → <i>Show Query Language</i>.</p>
+</section>
+
+<!-- 6 -->
+<section id="guncelleme">
+  <h2><span class="num">6</span>Yeni güncelleme çıktığında ne yazıyoruz?</h2>
+  <ol class="tight">
+    <li><b>Yeni UBR'yi öğrenin.</b> Microsoft'un güncelleme geçmişi sayfalarında "OS Build 26200.<i>xxxxx</i>" biçiminde yazar.</li>
+    <li><b>Basamak sayısını karşılaştırın.</b> Yeni UBR'nin basamak sayısı eski eşikle aynı mı?
+      <ul>
+        <li><b>Aynıysa</b> yalnızca eşik sayısını değiştirin (Örnek A).</li>
+        <li><b>Farklıysa</b> eşik sayısıyla birlikte 2 yerdeki alt çizgi sayısını da değiştirin (Örnek B).</li>
+      </ul>
+    </li>
+    <li><b>Aynı UBR'yi alan diğer build'leri de güncelleyin</b> (ör. 26100 ve 26200 birlikte).</li>
+    <li><b>Doğrulayın:</b> 8. bölümdeki test aracıyla birkaç değer deneyin, ardından sorguyu önce test koleksiyonunda çalıştırın.</li>
+  </ol>
+
+  <h3>Örnek A — 26200 için 10300 çıktı (basamak sayısı aynı: 5 → 5)</h3>
+  <p>Değişen tek yer işaretli olan eşik sayısıdır. Alt çizgi sayısı (5) aynı kalır.</p>
+  <div class="diffpair">
+    <div class="codebox"><p class="cap">Önce</p>
+<pre class="code" data-hl>or (SMS_R_System.Build = "10.0.26200" and
+     (SMS_R_System.BuildExt not like "10.0.26200._____%" or
+      (SMS_R_System.BuildExt like "10.0.26200._____" and
+       SMS_R_System.BuildExt &lt; "10.0.26200.⟦10251⟧")))</pre></div>
+    <div class="codebox"><p class="cap">Sonra</p>
+<pre class="code" data-hl>or (SMS_R_System.Build = "10.0.26200" and
+     (SMS_R_System.BuildExt not like "10.0.26200._____%" or
+      (SMS_R_System.BuildExt like "10.0.26200._____" and
+       SMS_R_System.BuildExt &lt; "10.0.26200.⟦10300⟧")))</pre></div>
+  </div>
+  <p class="legend">Okunaklı olsun diye satırlara böldük; SCCM'de tek satır olarak da yazabilirsiniz.</p>
+
+  <h4 style="margin-top:20px">Eşik 10300 olunca 26200'deki cihazlar nasıl değerlendirilir?</h4>
+  <div class="tw"><table>
+    <thead><tr><th>Cihazın BuildExt değeri</th><th class="c">UBR basamak</th><th>Hangi kural çalışır?</th><th>Sonuç</th></tr></thead>
+    <tbody>
+      <tr><td><code>10.0.26200.712</code></td><td class="c">3 (5'ten az)</td><td>② <code>not like "…._____%"</code> → true</td><td><span class="b in">Listeye girer</span> eski</td></tr>
+      <tr><td><code>10.0.26200.9168</code></td><td class="c">4 (5'ten az)</td><td>② <code>not like "…._____%"</code> → true</td><td><span class="b in">Listeye girer</span> eski</td></tr>
+      <tr><td><code>10.0.26200.10251</code></td><td class="c">5</td><td>③ true, ④ <code>"10251" &lt; "10300"</code> → true</td><td><span class="b in">Listeye girer</span> eski</td></tr>
+      <tr><td><code>10.0.26200.10300</code></td><td class="c">5</td><td>③ true, ④ <code>"10300" &lt; "10300"</code> → false</td><td><span class="b out">Girmez</span> güncel</td></tr>
+      <tr><td><code>10.0.26200.10412</code></td><td class="c">5</td><td>③ true, ④ <code>"10412" &lt; "10300"</code> → false</td><td><span class="b out">Girmez</span> daha yeni</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Örnek B — 26100 eşiği 9168 → 10300 (basamak sayısı değişti: 4 → 5)</h3>
+  <p>Bu sefer <b>3 yer</b> değişir: 2 yerdeki alt çizgi grubu (4 → 5) ve eşik sayısı.</p>
+  <div class="diffpair">
+    <div class="codebox"><p class="cap">Önce</p>
+<pre class="code" data-hl>or (SMS_R_System.Build = "10.0.26100" and
+     (SMS_R_System.BuildExt not like "10.0.26100.⟦____⟧%" or
+      (SMS_R_System.BuildExt like "10.0.26100.⟦____⟧" and
+       SMS_R_System.BuildExt &lt; "10.0.26100.⟦9168⟧")))</pre></div>
+    <div class="codebox"><p class="cap">Sonra</p>
+<pre class="code" data-hl>or (SMS_R_System.Build = "10.0.26100" and
+     (SMS_R_System.BuildExt not like "10.0.26100.⟦_____⟧%" or
+      (SMS_R_System.BuildExt like "10.0.26100.⟦_____⟧" and
+       SMS_R_System.BuildExt &lt; "10.0.26100.⟦10300⟧")))</pre></div>
+  </div>
+  <div class="callout bad">
+    <p><b>Alt çizgiyi güncellemeyi unutursanız ne olur?</b> Eşik <code>10300</code> ama alt çizgi hâlâ 4 tane olsun. <code>9168</code>'deki cihaz için ② (<code>not like "…____%"</code>, yani "4'ten az basamak") <b>false</b> olur, çünkü 9168 tam 4 basamaklıdır. ③ <b>true</b> olur. ④ ise <code>"9168" &lt; "10300"</code> karşılaştırması olduğu için <b>false</b> döner. Sonuçta güncellenmemiş cihaz <b>yine gözden kaçar</b>, çünkü sorgu farklı uzunluktaki iki metni karşılaştırmaya geri dönmüş olur.</p>
+  </div>
+
+  <h3>Örnek C — Yeni bir build satırı eklemek</h3>
+  <p>Mevcut bir satırı kopyalayıp işaretli yerleri doldurun:</p>
+  <div class="codebox">
+<pre class="code" data-hl>or (SMS_R_System.Build = "10.0.⟦BUILD⟧" and
+     (SMS_R_System.BuildExt not like "10.0.⟦BUILD⟧.⟦_____⟧%" or
+      (SMS_R_System.BuildExt like "10.0.⟦BUILD⟧.⟦_____⟧" and
+       SMS_R_System.BuildExt &lt; "10.0.⟦BUILD⟧.⟦UBR⟧")))</pre>
+  </div>
+  <ul class="tight">
+    <li><b>BUILD</b> → 4 yerde aynı build numarası (ör. <code>26300</code>)</li>
+    <li><b>Alt çizgiler</b> → 2 yerde, UBR'nin basamak sayısı kadar (10251 → 5 tane)</li>
+    <li><b>UBR</b> → 1 yerde eşik değeri</li>
+    <li>Satırın başında <code>or</code>, sonunda <code>)))</code> olmalı</li>
+  </ul>
+
+  <h3>Sık yapılan hatalar</h3>
+  <ul class="tight">
+    <li>Alt çizgi sayısını eşiğin basamak sayısıyla eşlememek (ör. eşik <code>10300</code> ama 4 alt çizgi). Bu hata tam olarak çözmeye çalıştığımız sorunu geri getirir.</li>
+    <li>Satır kopyalarken build numarasını 4 yerden birinde eski bırakmak.</li>
+    <li>İlk koşulun başına <code>or</code> koymak ya da sonraki satırlarda <code>or</code>'u unutmak.</li>
+    <li>Bir parantezi silmek. Her satır <code>(</code> ile başlar ve <code>)))</code> ile biter.</li>
+    <li>Sorguyu Word veya Outlook'tan kopyalarken düz tırnakların (<code>"</code>) kıvrık tırnağa (<code>“ ”</code>) dönüşmesi.</li>
+    <li>Eşiğe baştaki sıfırı eklemek (ör. <code>09168</code>). UBR'lerde baştaki sıfır olmaz; eklenirse basamak sayısı bozulur.</li>
+  </ul>
+</section>
+
+<!-- 7 -->
+<section id="uretici">
+  <h2><span class="num">7</span>Sorgu üretici</h2>
+  <p>Her build için yalnızca build numarasını ve eşik UBR'yi girin; alt çizgi sayısı ve sorgunun geri kalanı otomatik oluşturulur. Yaptığınız değişiklikler bu tarayıcıda hatırlanır.</p>
+  <div class="toolbar">
+    <button class="primary" id="addRow">+ Satır ekle</button>
+    <button id="resetRows">Varsayılanlara dön</button>
+    <span class="sp"></span>
+    <label class="chk"><input type="checkbox" id="prettyChk"> Okunaklı biçim (her build 4 satır)</label>
+  </div>
+  <div class="tw"><table id="genTable">
+    <thead><tr><th>Build</th><th>Eşik UBR</th><th>Basamak → alt çizgi</th><th>Açıklama</th><th></th></tr></thead>
+    <tbody id="genBody"></tbody>
+  </table></div>
+  <div class="toolbar">
+    <span style="font-size:.88rem;color:var(--muted)">Hızlı işlem:</span>
+    <input type="text" id="bulkUbr" class="mono" placeholder="ör. 10300" style="width:110px" inputmode="numeric">
+    <button id="applyBulkUbr">26100, 26200 ve 26300'e uygula</button>
+  </div>
+  <ul class="warnlist" id="genWarn"></ul>
+  <details class="card" style="margin:12px 0">
+    <summary style="cursor:pointer;font-weight:600">Mevcut bir sorgudan içe aktar</summary>
+    <p style="font-size:.9rem;color:var(--muted)">Eski ya da yeni biçimdeki sorgunuzu yapıştırın. İçindeki <code>BuildExt &lt; "10.0.x.y"</code> ifadeleri okunur ve tablo bunlarla doldurulur.</p>
+    <textarea id="impIn" rows="5" placeholder='select ... where SMS_R_System.BuildExt < "10.0.14393.9418" and SMS_R_System.Build = "10.0.14393" or ...'></textarea>
+    <div class="toolbar"><button id="impBtn">İçe aktar</button><span class="msg" id="impMsg"></span></div>
+  </details>
+  <div class="codebox">
+    <button class="copy" data-copy="#genOut" style="top:8px">Kopyala</button>
+    <pre class="code has-copy" id="genOut"></pre>
+  </div>
+</section>
+
+<!-- 8 -->
+<section id="test">
+  <h2><span class="num">8</span>Test aracı</h2>
+  <h3>Tek değer testi</h3>
+  <p>Bir cihazın BuildExt değerini ve eşiği girin. Araç eski yöntemi (düz <code>&lt;</code>), yeni yöntemi ve doğru (sayısal) cevabı yan yana gösterir.</p>
+  <div class="frow">
+    <div><label class="f" for="t1Dev">Cihazın BuildExt değeri</label><input type="text" id="t1Dev" class="mono" value="10.0.26200.9168"></div>
+    <div><label class="f" for="t1Thr">Eşik (tam değer)</label><input type="text" id="t1Thr" class="mono" value="10.0.26200.10251"></div>
+  </div>
+  <div class="presets" id="presets"></div>
+  <div id="t1Out"></div>
+
+  <h3>Toplu test</h3>
+  <p>Her satıra bir BuildExt değeri yazın; örneğin SCCM'den dışa aktardığınız bir listeyi yapıştırabilirsiniz. Eşikler <a href="#uretici">7. bölümdeki üreticiden</a> alınır.</p>
+  <textarea id="bulkIn" rows="9" class="mono"></textarea>
+  <div id="bulkOut"></div>
+</section>
+
+<!-- 9 -->
+<section id="sss" class="faq">
+  <h2><span class="num">9</span>Sık sorulan sorular</h2>
+  <details>
+    <summary>WQL'de <code>_</code> ve <code>%</code> gerçekten çalışıyor mu?</summary>
+    <p>Evet. WQL'in <code>LIKE</code> operatörü <code>%</code> (herhangi sayıda karakter), <code>_</code> (tek karakter), <code>[ ]</code> (aralık) ve <code>^</code> (hariç) jokerlerini destekler. SCCM koleksiyon sorgusunu SQL'e çevirir ve SQL Server'ın <code>LIKE</code> operatörü de aynı jokerleri tanır. Yine de ilk kullanımda sonucu bir test koleksiyonunda doğrulayın.</p>
+  </details>
+  <details>
+    <summary>Neden CAST/CONVERT ile sayıya çevirmiyoruz?</summary>
+    <p>WQL bu fonksiyonları desteklemez; <code>SUBSTRING</code> gibi metin fonksiyonları da yoktur. Bu yüzden UBR'nin basamak sayısını <code>LIKE</code> ile ölçüyoruz.</p>
+  </details>
+  <details>
+    <summary>BuildExt değeri boş (NULL) olan cihazlara ne olur?</summary>
+    <p>NULL ile yapılan karşılaştırmalar hem eski hem yeni sorguda "doğru" sonucunu vermez; bu cihazlar listeye girmez. Davranış eskisiyle aynıdır. Bu cihazları ayrıca görmek isterseniz şunu kullanabilirsiniz: <code>select … from SMS_R_System where SMS_R_System.BuildExt is null and SMS_R_System.Client = 1</code></p>
+  </details>
+  <details>
+    <summary>26100 ve 26200 neden aynı UBR'yi alıyor?</summary>
+    <p>Windows 11 24H2 (26100) ve 25H2 (26200) aynı servis koluna bağlıdır. Microsoft aylık kümülatif güncellemeyi ikisi için aynı UBR ile yayımlar; sürüm notlarında "OS Builds 26200.xxxx and 26100.xxxx" şeklinde görülür. Bu yüzden eşikleri genellikle birlikte güncellemeniz gerekir. Ortamınızda 26300 de aynı UBR'yi alıyorsa onu da aynı anda güncelleyin. Üreticideki "Hızlı işlem" bunun için var.</p>
+  </details>
+  <details>
+    <summary>UBR 6 basamağa çıkarsa ne olur?</summary>
+    <p>Eşik 5 basamaklıyken 6 basamaklı bir UBR hiçbir koşulu sağlamaz ve otomatik olarak "daha yeni" sayılır; bu doğru davranıştır. Eşiğin kendisi 6 basamaklı olduğunda alt çizgi sayısını 6 yaparsınız (üretici bunu kendisi yapar). Pratikte çok uzak bir ihtimal.</p>
+  </details>
+  <details>
+    <summary>Satırların sırası önemli mi?</summary>
+    <p>Hayır. Satırlar <code>or</code> ile bağlı olduğu için sıranın sonuca etkisi yok. Okunabilirlik için build numarasına göre sıralı tutmak yeterli.</p>
+  </details>
+  <details>
+    <summary>Eski sorguda parantez yoktu ama çalışıyordu. Şimdi neden var?</summary>
+    <p>WQL'de <code>and</code>, <code>or</code>'dan önce değerlendirilir. Eski satırlar <code>A and B or C and D</code> biçiminde olduğu için doğal olarak doğru gruplanıyordu. Yeni satırların içinde de bir <code>or</code> var. Parantezler hangi koşulun hangisine bağlı olduğunu açıkça gösterir ve satırları düzenlerken yanlış gruplama riskini ortadan kaldırır. Silmeyin.</p>
+  </details>
+  <details>
+    <summary>Uzun vadede daha temiz bir yöntem var mı?</summary>
+    <p>UBR değeri cihazda kayıt defterinde sayı (DWORD) olarak durur: <code>HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion</code> → <code>UBR</code>. Bunu donanım envanterine özel bir sınıf olarak eklerseniz (configuration.mof'a bir kayıt defteri sınıfı ekleyip Client Settings'ten etkinleştirerek) sorguda doğrudan sayısal karşılaştırma yapabilirsiniz ve basamak sorunu tamamen ortadan kalkar. Ancak bu yöntem altyapı değişikliği ve envanter döngüsü gerektirir. Bu sayfadaki <code>LIKE</code> yöntemi hiçbir değişiklik gerektirmeden hemen çalışır.</p>
+  </details>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">Bu dosya tamamen çevrimdışı çalışır; dışarıdan hiçbir kaynak yüklemez. Sorgu üreticideki tablo yalnızca bu tarayıcıda saklanır. · Aralık 2026</div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+
+  var PFX = "10.0.";
+  var KNOWN = {
+    "14393": "Windows 10 1607 LTSB / Server 2016",
+    "17763": "Windows 10 1809 LTSC / Server 2019",
+    "19044": "Windows 10 21H2 / LTSC 2021",
+    "19045": "Windows 10 22H2",
+    "20348": "Windows Server 2022",
+    "22631": "Windows 11 23H2",
+    "26100": "Windows 11 24H2 / Server 2025",
+    "26200": "Windows 11 25H2"
+  };
+  var DEFAULT_ROWS = [
+    { build: "14393", ubr: "9418" },
+    { build: "17763", ubr: "9121" },
+    { build: "19044", ubr: "7663" },
+    { build: "19045", ubr: "7663" },
+    { build: "20348", ubr: "5499" },
+    { build: "22631", ubr: "7517" },
+    { build: "26100", ubr: "9168" },
+    { build: "26200", ubr: "10251" },
+    { build: "26300", ubr: "10251" }
+  ].map(function (r) { return { build: r.build, ubr: r.ubr, label: KNOWN[r.build] || "" }; });
+  var STORE = "sccm-ubr-rehber-rows-v1";
+  var STORE_PRETTY = "sccm-ubr-rehber-pretty-v1";
+
+  /* ---------- Yardımcılar ---------- */
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function escM(s) {
+    return esc(s).replace(/⟦/g, '<mark class="chg">').replace(/⟧/g, "</mark>");
+  }
+  function hlStr(s) {
+    var o = "";
+    for (var i = 0; i < s.length; i++) {
+      var c = s[i];
+      if (c === "_") o += '<span class="us">_</span>';
+      else if (c === "%") o += '<span class="pct">%</span>';
+      else if (c === "⟦") o += '<mark class="chg">';
+      else if (c === "⟧") o += "</mark>";
+      else o += esc(c);
+    }
+    return '<span class="str">' + o + "</span>";
+  }
+  function highlight(src) {
+    var re = /("[^"\n]*")|\b(select|from|where|and|or|not|like|is|null)\b|(<=|>=|<>|<|>|=)|([①-⑳])/gi;
+    var o = "", last = 0, m;
+    while ((m = re.exec(src)) !== null) {
+      o += escM(src.slice(last, m.index));
+      if (m[1] !== undefined) o += hlStr(m[1]);
+      else if (m[2] !== undefined) o += '<span class="kw">' + m[2] + "</span>";
+      else if (m[3] !== undefined) o += '<span class="op">' + esc(m[3]) + "</span>";
+      else o += '<span class="ann">' + m[4] + "</span>";
+      last = re.lastIndex;
+    }
+    return o + escM(src.slice(last));
+  }
+  function boxInline(root) {
+    Array.prototype.forEach.call((root || document).querySelectorAll("code"), function (c) {
+      if (c.closest("pre") || c.children.length || c.getAttribute("data-boxed")) return;
+      var t = c.textContent;
+      if (!/__/.test(t)) return;
+      c.innerHTML = esc(t).replace(/_{2,}/g, function (run) { return new Array(run.length + 1).join('<span class="usl">_</span>'); });
+      c.setAttribute("data-boxed", "1");
+    });
+  }
+  function setCode(pre, text) {
+    pre.setAttribute("data-raw", text);
+    pre.innerHTML = highlight(text);
+  }
+
+  function copyText(text, btn) {
+    var done = function (ok) {
+      var old = "Kopyala";
+      btn.textContent = ok ? "Kopyalandı ✓" : "Kopyalanamadı, elle seçin";
+      setTimeout(function () { btn.textContent = old; }, 1800);
+    };
+    var fallback = function () {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; ta.style.left = "-9999px";
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      done(ok);
+    };
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+        return;
+      }
+    } catch (e) { /* geç */ }
+    fallback();
+  }
+
+  /* ---------- WQL değerlendirme (simülasyon) ---------- */
+  function likeRe(p) {
+    var r = "^";
+    for (var i = 0; i < p.length; i++) {
+      var c = p[i];
+      if (c === "%") r += "[\\s\\S]*";
+      else if (c === "_") r += "[\\s\\S]";
+      else r += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+    return new RegExp(r + "$", "i");
+  }
+  function like(v, p) { return likeRe(p).test(v); }
+  function norm(s) { return String(s).trim().replace(/[“”„″"']/g, ""); }
+  function parseBE(s) {
+    var m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(s);
+    if (!m) return null;
+    return { full: s, build: m[1] + "." + m[2] + "." + m[3], bnum: m[3], ubr: m[4] };
+  }
+  function evalNew(dev, thrBuild, thrUbr) {
+    var u = new Array(thrUbr.length + 1).join("_");
+    var p2 = thrBuild + "." + u + "%", p3 = thrBuild + "." + u, t4 = thrBuild + "." + thrUbr;
+    var c1 = dev.build === thrBuild, c2 = !like(dev.full, p2), c3 = like(dev.full, p3), c4 = dev.full < t4;
+    return { c1: c1, c2: c2, c3: c3, c4: c4, p2: p2, p3: p3, t4: t4, n: thrUbr.length, res: c1 && (c2 || (c3 && c4)) };
+  }
+  function evalOld(dev, thrBuild, thrUbr) {
+    var t = thrBuild + "." + thrUbr;
+    var c1 = dev.build === thrBuild, lt = dev.full < t;
+    return { c1: c1, lt: lt, t: t, res: c1 && lt };
+  }
+  function truth(dev, thrBuild, thrUbr) {
+    return dev.build === thrBuild && Number(dev.ubr) < Number(thrUbr);
+  }
+
+  /* ---------- Karakter karşılaştırma görseli ---------- */
+  function charCompare(a, b, la, lb) {
+    var i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    function row(s, other, lbl) {
+      var h = '<div class="cc-row"><span class="cc-lbl">' + esc(lbl) + "</span>";
+      for (var k = 0; k < s.length; k++) {
+        var cls = k < i ? "same" : (k === i ? "diff" : "rest");
+        h += '<span class="ch ' + cls + '">' + esc(s[k]) + "</span>";
+      }
+      if (s.length === i && other.length > i) h += '<span class="ch end" title="metin bitti">∅</span>';
+      return h + "</div>";
+    }
+    var note;
+    if (a === b) {
+      note = "İki metin birebir aynı, bu yüzden <code>" + esc(la) + " &lt; " + esc(lb) + "</code> = <span class=\"tf f\">false</span>.";
+    } else if (i === a.length) {
+      note = "İlk " + i + " karakter aynı ve " + esc(la) + " burada bitiyor. Kısa olan küçük sayıldığı için <code>" + esc(la) + " &lt; " + esc(lb) + "</code> = <span class=\"tf t\">true</span>.";
+    } else if (i === b.length) {
+      note = "İlk " + i + " karakter aynı ve " + esc(lb) + " burada bitiyor. Kısa olan küçük sayıldığı için <code>" + esc(la) + " &lt; " + esc(lb) + "</code> = <span class=\"tf f\">false</span>.";
+    } else {
+      var lt = a[i] < b[i];
+      note = "İlk " + i + " karakter aynı (yeşil). " + (i + 1) + ". karakterde <b>'" + esc(a[i]) + "'</b> ile <b>'" + esc(b[i]) + "'</b> karşılaştırılır (kırmızı). '" +
+        esc(a[i]) + "' " + (lt ? "&lt;" : "&gt;") + " '" + esc(b[i]) + "' olduğu için <code>" + esc(la) + " &lt; " + esc(lb) + "</code> = <span class=\"tf " + (lt ? "t" : "f") + "\">" + lt +
+        "</span>. Soluk karakterlere ve metnin uzunluğuna hiç bakılmaz.";
+    }
+    return '<div class="cc">' + row(a, b, la) + row(b, a, lb) + '<div class="cc-note">' + note + "</div></div>";
+  }
+
+  /* ---------- Sorgu üretici ---------- */
+  var HEAD = "select SMS_R_SYSTEM.ResourceID, SMS_R_SYSTEM.ResourceType, SMS_R_SYSTEM.Name, SMS_R_SYSTEM.SMSUniqueIdentifier,\n" +
+    "SMS_R_SYSTEM.ResourceDomainORWorkgroup, SMS_R_SYSTEM.Client\nfrom SMS_R_System\nwhere\n";
+  function rowLine(r, first, pretty) {
+    var b = PFX + r.build, u = new Array(r.ubr.length + 1).join("_"), lead = first ? "   " : "or ";
+    if (!pretty) {
+      return lead + '(SMS_R_System.Build = "' + b + '" and (SMS_R_System.BuildExt not like "' + b + "." + u + '%" or (SMS_R_System.BuildExt like "' +
+        b + "." + u + '" and SMS_R_System.BuildExt < "' + b + "." + r.ubr + '")))';
+    }
+    return lead + '(SMS_R_System.Build = "' + b + '" and\n' +
+      '     (SMS_R_System.BuildExt not like "' + b + "." + u + '%" or\n' +
+      '      (SMS_R_System.BuildExt like "' + b + "." + u + '" and\n' +
+      '       SMS_R_System.BuildExt < "' + b + "." + r.ubr + '")))';
+  }
+  function buildQuery(list, pretty) {
+    return HEAD + list.map(function (r, i) { return rowLine(r, i === 0, pretty); }).join("\n");
+  }
+  function cleanBuild(s) { return String(s).trim().replace(/^10\.0\./, "").replace(/\s+/g, ""); }
+  function cleanUbr(s) { return String(s).trim().replace(/\s+/g, ""); }
+  function buildOk(b) { return /^\d{4,6}$/.test(b); }
+  function ubrOk(u) { return /^(0|[1-9]\d{0,6})$/.test(u); }
+  function validRows() {
+    return rows.filter(function (r) { return buildOk(r.build) && ubrOk(r.ubr); });
+  }
+
+  var rows;
+  function clone(a) { return a.map(function (r) { return { build: r.build, ubr: r.ubr, label: r.label }; }); }
+  function loadRows() {
+    try {
+      var s = localStorage.getItem(STORE);
+      if (s) {
+        var a = JSON.parse(s);
+        if (Array.isArray(a) && a.length) {
+          return a.map(function (x) { return { build: String(x.build || ""), ubr: String(x.ubr || ""), label: String(x.label || "") }; });
+        }
+      }
+    } catch (e) { /* yok say */ }
+    return clone(DEFAULT_ROWS);
+  }
+  function saveRows() { try { localStorage.setItem(STORE, JSON.stringify(rows)); } catch (e) { /* yok say */ } }
+
+  function renderGen() {
+    var tb = $("#genBody");
+    tb.innerHTML = "";
+    rows.forEach(function (r, i) {
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        '<td><input type="text" class="mono" data-k="build" data-i="' + i + '" value="' + esc(r.build) + '" placeholder="26200" inputmode="numeric" aria-label="Build"></td>' +
+        '<td><input type="text" class="mono" data-k="ubr" data-i="' + i + '" value="' + esc(r.ubr) + '" placeholder="10251" inputmode="numeric" aria-label="Eşik UBR"></td>' +
+        '<td class="digits" data-dg="' + i + '"></td>' +
+        '<td><input type="text" data-k="label" data-i="' + i + '" value="' + esc(r.label) + '" placeholder="Açıklama (isteğe bağlı)" aria-label="Açıklama"></td>' +
+        '<td><button class="icon" data-del="' + i + '" title="Satırı sil" aria-label="Satırı sil">✕</button></td>';
+      tb.appendChild(tr);
+    });
+    updateGen();
+  }
+
+  function updateGen() {
+    var warns = [], seen = {};
+    rows.forEach(function (r, i) {
+      var bIn = document.querySelector('#genBody input[data-k=build][data-i="' + i + '"]');
+      var uIn = document.querySelector('#genBody input[data-k=ubr][data-i="' + i + '"]');
+      var dg = document.querySelector('#genBody td[data-dg="' + i + '"]');
+      var empty = !r.build && !r.ubr;
+      var bv = buildOk(r.build), uv = ubrOk(r.ubr);
+      if (bIn) bIn.classList.toggle("invalid", !empty && !bv);
+      if (uIn) uIn.classList.toggle("invalid", !empty && !uv);
+      if (dg) {
+        dg.innerHTML = uv ? (r.ubr.length + ' <span class="usv">' + highlight('"' + new Array(r.ubr.length + 1).join("_") + '"').replace(/&quot;/g, "") + "</span>") : "—";
+      }
+      if (empty) { warns.push((i + 1) + ". satır boş; sorguya eklenmedi."); return; }
+      if (!bv) warns.push((i + 1) + '. satır: build "' + r.build + '" geçersiz (4–6 haneli sayı olmalı, ör. 26200). Satır sorguya eklenmedi.');
+      if (!uv) {
+        if (/^0\d+$/.test(r.ubr)) warns.push((i + 1) + ". satır: eşik UBR baştaki sıfırla başlıyor (" + r.ubr + "). UBR'lerde baştaki sıfır olmaz. Satır sorguya eklenmedi.");
+        else warns.push((i + 1) + '. satır: eşik UBR "' + r.ubr + '" geçersiz (yalnızca rakam olmalı, ör. 10251). Satır sorguya eklenmedi.');
+      }
+      if (bv) {
+        if (seen[r.build]) warns.push(r.build + " birden fazla satırda var (" + seen[r.build] + ". ve " + (i + 1) + ". satır). İkisi de sorguya eklenir; muhtemelen biri fazla.");
+        else seen[r.build] = i + 1;
+      }
+    });
+    $("#genWarn").innerHTML = warns.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("");
+    var v = validRows();
+    var out = $("#genOut");
+    if (!v.length) { out.setAttribute("data-raw", ""); out.textContent = "Geçerli satır yok. Tabloya en az bir build ve eşik girin."; }
+    else setCode(out, buildQuery(v, $("#prettyChk").checked));
+    saveRows();
+    runBulk();
+  }
+
+  function initGen() {
+    rows = loadRows();
+    try { $("#prettyChk").checked = localStorage.getItem(STORE_PRETTY) === "1"; } catch (e) { /* yok say */ }
+    renderGen();
+
+    $("#genBody").addEventListener("input", function (e) {
+      var t = e.target, k = t.getAttribute("data-k"), i = Number(t.getAttribute("data-i"));
+      if (!k || isNaN(i) || !rows[i]) return;
+      if (k === "build") rows[i].build = cleanBuild(t.value);
+      else if (k === "ubr") rows[i].ubr = cleanUbr(t.value);
+      else rows[i].label = t.value;
+      if (k === "build" && !rows[i].label && KNOWN[rows[i].build]) {
+        rows[i].label = KNOWN[rows[i].build];
+        var lIn = document.querySelector('#genBody input[data-k=label][data-i="' + i + '"]');
+        if (lIn) lIn.value = rows[i].label;
+      }
+      updateGen();
+    });
+    $("#genBody").addEventListener("click", function (e) {
+      var btn = e.target.closest ? e.target.closest("button[data-del]") : null;
+      if (!btn) return;
+      rows.splice(Number(btn.getAttribute("data-del")), 1);
+      renderGen();
+    });
+    $("#addRow").addEventListener("click", function () {
+      rows.push({ build: "", ubr: "", label: "" });
+      renderGen();
+      var last = document.querySelector('#genBody input[data-k=build][data-i="' + (rows.length - 1) + '"]');
+      if (last) last.focus();
+    });
+    $("#resetRows").addEventListener("click", function () {
+      rows = clone(DEFAULT_ROWS);
+      renderGen();
+    });
+    $("#prettyChk").addEventListener("change", function () {
+      try { localStorage.setItem(STORE_PRETTY, this.checked ? "1" : "0"); } catch (e) { /* yok say */ }
+      updateGen();
+    });
+    $("#applyBulkUbr").addEventListener("click", function () {
+      var u = cleanUbr($("#bulkUbr").value);
+      if (!ubrOk(u)) { $("#bulkUbr").classList.add("invalid"); return; }
+      $("#bulkUbr").classList.remove("invalid");
+      ["26100", "26200", "26300"].forEach(function (b) {
+        var r = rows.filter(function (x) { return x.build === b; })[0];
+        if (r) r.ubr = u; else rows.push({ build: b, ubr: u, label: KNOWN[b] || "" });
+      });
+      renderGen();
+    });
+    $("#impBtn").addEventListener("click", function () {
+      var t = $("#impIn").value.replace(/[“”„″]/g, '"');
+      var re = /BuildExt\s*<\s*"10\.0\.(\d+)\.(\d+)"/gi, m, found = [], dup = 0;
+      while ((m = re.exec(t)) !== null) {
+        var b = m[1], u = m[2];
+        if (found.some(function (f) { return f.build === b; })) { dup++; continue; }
+        var prev = rows.filter(function (x) { return x.build === b; })[0];
+        found.push({ build: b, ubr: u, label: (prev && prev.label) || KNOWN[b] || "" });
+      }
+      var msg = $("#impMsg");
+      if (!found.length) {
+        msg.className = "msg err";
+        msg.textContent = 'Sorguda BuildExt < "10.0.x.y" kalıbı bulunamadı.';
+        return;
+      }
+      rows = found;
+      renderGen();
+      msg.className = "msg okm";
+      msg.textContent = found.length + " satır içe aktarıldı." + (dup ? " (" + dup + " tekrar eden build atlandı.)" : "");
+    });
+  }
+
+  /* ---------- Tek değer testi ---------- */
+  function inB(b) { return b ? '<span class="b in">Listeye girer</span>' : '<span class="b out">Girmez</span>'; }
+  function verdict(ok) { return ok ? '<span class="v ok">✓ Doğru sonuç</span>' : '<span class="v bad">✗ YANLIŞ sonuç</span>'; }
+  function abl(n) { return ["'dan", "'den", "'den", "'ten", "'ten", "'ten", "'dan", "'den", "'den", "'dan"][n % 10]; }
+  function tf(b) { return '<span class="tf ' + (b ? "t" : "f") + '">' + (b ? "true" : "false") + "</span>"; }
+
+  function runSingle() {
+    var out = $("#t1Out");
+    var dev = parseBE(norm($("#t1Dev").value)), thr = parseBE(norm($("#t1Thr").value));
+    $("#t1Dev").classList.toggle("invalid", !dev);
+    $("#t1Thr").classList.toggle("invalid", !thr);
+    if (!dev || !thr) {
+      out.innerHTML = '<p class="msg err">Değerler <code>10.0.26200.10251</code> biçiminde olmalı (dört bölüm, yalnızca rakam ve nokta).</p>';
+      return;
+    }
+    var T = truth(dev, thr.build, thr.ubr), O = evalOld(dev, thr.build, thr.ubr), N = evalNew(dev, thr.build, thr.ubr);
+    var h = '<div class="res-grid">';
+
+    // Doğru cevap
+    h += '<div class="res truth"><h4>Doğru cevap (sayısal karşılaştırma)</h4>';
+    if (dev.build !== thr.build) {
+      h += "<p>Cihazın build'i (<code>" + esc(dev.build) + "</code>) eşiğin build'iyle (<code>" + esc(thr.build) +
+        "</code>) aynı değil. Bu eşik satırı cihazı hiç seçmez → " + inB(false) + ". Cihaz, sorgudaki kendi build satırında değerlendirilir.</p>";
+    } else {
+      h += "<p><code>" + esc(dev.ubr) + " " + (T ? "&lt;" : "≥") + " " + esc(thr.ubr) + "</code> → cihaz eşikten <b>" + (T ? "eski" : "eski değil") + "</b> → " + inB(T) + " olmalı.</p>";
+    }
+    h += "</div>";
+
+    // Eski yöntem
+    var oOk = O.res === T;
+    h += '<div class="res ' + (oOk ? "okb" : "badb") + '"><h4>Eski yöntem: düz <code>BuildExt &lt; "' + esc(O.t) + '"</code></h4>';
+    h += "<p>Sonuç: " + inB(O.res) + " &nbsp; " + verdict(oOk) + "</p>";
+    if (dev.build === thr.build) h += charCompare(dev.full, O.t, "Cihaz", "Eşik");
+    else h += '<p style="color:var(--muted);font-size:.9rem">Build eşleşmediği için <code>Build = "' + esc(thr.build) + '"</code> koşulu zaten false.</p>';
+    h += "</div>";
+
+    // Yeni yöntem
+    var nOk = N.res === T, n = N.n, dl = dev.ubr.length;
+    var why2 = dev.build !== thr.build ? "Build farklı olduğu için desen eşleşmez."
+      : dl < n ? "UBR " + dl + " basamaklı, eşik " + n + " basamaklı. Daha az basamak olduğu için kesin eski."
+      : "UBR " + dl + " basamaklı; " + n + abl(n) + " az değil.";
+    var why3 = dev.build !== thr.build ? "Build farklı olduğu için desen eşleşmez."
+      : N.c2 ? "② zaten true olduğu için bu adımın sonuca etkisi yok."
+      : dl === n ? "UBR tam " + n + " basamaklı, yani metin karşılaştırması güvenli."
+      : "UBR " + dl + " basamaklı, tam " + n + " değil. Kesin daha yeni.";
+    var why4 = N.c2 ? "② true olduğu için sonuca etkisi yok."
+      : !N.c3 ? "③ false olduğu için sonuca etkisi yok. (Bu karşılaştırma tek başına yanıltıcı olabilirdi.)"
+      : "Aynı uzunlukta olduğundan metin karşılaştırması sayısal sonuçla aynı.";
+    h += '<div class="res ' + (nOk ? "okb" : "badb") + '"><h4>Yeni yöntem: basamak kontrolü + karşılaştırma</h4><ol class="steps">';
+    h += '<li><span class="sn">①</span><span class="sx"><code>Build = "' + esc(thr.build) + '"</code><span class="why">Cihazın build değeri: ' + esc(dev.build) + "</span></span>" + tf(N.c1) + "</li>";
+    h += '<li><span class="sn">②</span><span class="sx"><code>BuildExt not like "' + esc(N.p2) + '"</code><span class="why">' + esc(why2) + "</span></span>" + tf(N.c2) + "</li>";
+    h += '<li><span class="sn">③</span><span class="sx"><code>BuildExt like "' + esc(N.p3) + '"</code><span class="why">' + esc(why3) + "</span></span>" + tf(N.c3) + "</li>";
+    h += '<li><span class="sn">④</span><span class="sx"><code>BuildExt &lt; "' + esc(N.t4) + '"</code><span class="why">' + esc(why4) + "</span></span>" + tf(N.c4) + "</li>";
+    h += "</ol>";
+    h += '<div class="formula">① ∧ ( ② ∨ ( ③ ∧ ④ ) ) = ' + N.c1 + " ∧ ( " + N.c2 + " ∨ ( " + N.c3 + " ∧ " + N.c4 + " ) ) = <b>" + N.res + "</b></div>";
+    h += "<p>Sonuç: " + inB(N.res) + " &nbsp; " + verdict(nOk) + "</p></div>";
+
+    h += "</div>";
+    out.innerHTML = h;
+    boxInline(out);
+  }
+
+  var PRESETS = [
+    { d: "10.0.26200.9168", t: "10.0.26200.10251", l: "9168 ↔ eşik 10251 (eski yöntem kaçırır)" },
+    { d: "10.0.26100.10251", t: "10.0.26100.9168", l: "10251 ↔ eşik 9168 (eski yöntem yanlış alarm)" },
+    { d: "10.0.26200.10251", t: "10.0.26200.10300", l: "10251 ↔ eşik 10300 (aynı basamak)" },
+    { d: "10.0.26200.10300", t: "10.0.26200.10300", l: "10300 ↔ eşik 10300 (güncel)" },
+    { d: "10.0.26200.712", t: "10.0.26200.10251", l: "712 ↔ eşik 10251 (3 basamak)" },
+    { d: "10.0.17763.10012", t: "10.0.17763.9121", l: "17763: 10012 ↔ eşik 9121 (yakın gelecek)" }
+  ];
+  function initSingle() {
+    var p = $("#presets");
+    p.innerHTML = '<span style="font-size:.85rem;color:var(--muted);align-self:center">Hazır örnekler:</span>' +
+      PRESETS.map(function (x, i) { return '<button class="chip" data-p="' + i + '">' + esc(x.l) + "</button>"; }).join("");
+    p.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("button[data-p]") : null;
+      if (!b) return;
+      var x = PRESETS[Number(b.getAttribute("data-p"))];
+      $("#t1Dev").value = x.d; $("#t1Thr").value = x.t; runSingle();
+    });
+    $("#t1Dev").addEventListener("input", runSingle);
+    $("#t1Thr").addEventListener("input", runSingle);
+    runSingle();
+  }
+
+  /* ---------- Toplu test ---------- */
+  var BULK_DEFAULT = [
+    "10.0.26200.712", "10.0.26200.9168", "10.0.26200.10100", "10.0.26200.10251", "10.0.26200.10300",
+    "10.0.26100.8000", "10.0.26100.9168", "10.0.26100.10251",
+    "10.0.26300.9999", "10.0.26300.10251",
+    "10.0.17763.8800", "10.0.17763.10012",
+    "10.0.22000.3000"
+  ].join("\n");
+  function runBulk() {
+    var area = $("#bulkIn"), out = $("#bulkOut");
+    if (!area || !out || !rows) return;
+    var map = {};
+    validRows().forEach(function (r) { if (!map[PFX + r.build]) map[PFX + r.build] = r; });
+    var lines = area.value.split(/\r?\n/).map(norm).filter(function (s) { return s.length; });
+    if (!lines.length) { out.innerHTML = ""; return; }
+    var oldW = 0, newW = 0, tested = 0;
+    var h = '<div class="tw"><table><thead><tr><th>BuildExt</th><th>Eşik</th><th>Doğru cevap</th><th>Eski yöntem</th><th>Yeni yöntem</th></tr></thead><tbody>';
+    lines.forEach(function (s) {
+      var dev = parseBE(s);
+      if (!dev) { h += '<tr><td><code>' + esc(s) + '</code></td><td colspan="4"><span class="b na">Geçersiz biçim</span></td></tr>'; return; }
+      var r = map[dev.build];
+      if (!r) {
+        h += "<tr><td><code>" + esc(s) + '</code></td><td colspan="4"><span class="b na">Sorguda bu build için satır yok</span> <span style="font-size:.85rem;color:var(--muted)">→ her iki yöntemde de listeye girmez</span></td></tr>';
+        return;
+      }
+      tested++;
+      var T = truth(dev, dev.build, r.ubr), O = evalOld(dev, dev.build, r.ubr).res, N = evalNew(dev, dev.build, r.ubr).res;
+      if (O !== T) oldW++;
+      if (N !== T) newW++;
+      var cls = (O !== T ? " wrongrow" : "") + (N !== T ? " wrongrow2" : "");
+      h += '<tr class="' + cls.trim() + '"><td><code>' + esc(s) + "</code></td><td><code>" + esc(r.ubr) + "</code></td><td>" + inB(T) +
+        '</td><td class="oldc">' + inB(O) + " " + (O === T ? '<span class="v ok">✓</span>' : '<span class="v bad">✗ yanlış</span>') +
+        '</td><td class="newc">' + inB(N) + " " + (N === T ? '<span class="v ok">✓</span>' : '<span class="v bad">✗ yanlış</span>') + "</td></tr>";
+    });
+    h += "</tbody></table></div>";
+    var sum = '<p class="summary"><b>' + tested + "</b> değer eşikle karşılaştırıldı. Eski yöntem <b style=\"color:var(--" + (oldW ? "bad" : "ok") + ')">' + oldW +
+      "</b> değerde, yeni yöntem <b style=\"color:var(--" + (newW ? "bad" : "ok") + ')">' + newW + "</b> değerde yanlış sonuç verdi.</p>";
+    out.innerHTML = sum + h;
+  }
+  function initBulk() {
+    $("#bulkIn").value = BULK_DEFAULT;
+    $("#bulkIn").addEventListener("input", runBulk);
+    runBulk();
+  }
+
+  /* ---------- Başlat ---------- */
+  $$("pre[data-hl]").forEach(function (pre) { setCode(pre, pre.textContent); });
+  boxInline(document);
+  $("#ccDemo1").innerHTML = charCompare("10.0.26200.10251", "10.0.26200.9168", "A", "B");
+  $("#ccDemo2").innerHTML = charCompare("10.0.26200.10251", "10.0.26200.10300", "A", "B");
+  $$("button[data-copy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var el = $(btn.getAttribute("data-copy"));
+      var raw = el.getAttribute("data-raw");
+      copyText(raw !== null ? raw : el.textContent, btn);
+    });
+  });
+  initGen();
+  initSingle();
+  initBulk();
+
+  // Test amaçlı dışa açık (konsoldan kullanılabilir)
+  window.__ubrRehber = { buildQuery: buildQuery, defaults: DEFAULT_ROWS, evalNew: evalNew, evalOld: evalOld, truth: truth, parseBE: parseBE };
+})();
+</script>
+</body>
+</html>
