@@ -65,7 +65,14 @@ namespace SccmTool.App
             InitResults(new ResultView("Updates", Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "CcmExec_Durumu", "Guncelleme_Ozeti", "Bekleyen_Update", "Hatali_Update",
                 "Tamamlanan_Update", "Toplam_Update", "Yeniden_Baslatma", "Calisan_Servisler", "Calismayan_Servisler", "OS_Build_Anlik", "Son_Acilis", "Son_Kapanma",
                 "Calisma_Suresi", "Oturum_Acan", "Son_Kontrol", "Son_Islem", "Islem_Sonucu", "Hata_Not")) { StateFunc = RowState });
-            Results.SelectionChanged += (s, e) => { var h = Results.SelectedHosts; if (h.Count == 1) ShowDetail(h[0]); };
+            Results.SelectionChanged += (s, e) =>
+            {
+                var h = Results.SelectedHosts;
+                if (h.Count == 1) ShowDetail(h[0]);
+                else if (Results.TotalCount == 0) ResetDetail();   // tablo temizlendi: alt panel eski cihazı göstermesin
+            };
+            // seçim yokken de tablo temizlenebilir: boş tabloda alt panel eski cihazı göstermesin (sorgu sürerken dokunulmaz)
+            Results.Changed += (s, e) => { if (Results.TotalCount == 0 && !IsBusy && (_detailHost.Length > 0 || DetailItems.Count > 0)) ResetDetail(); };
             Results.AutoRefreshAction = () =>
             {
                 var hosts = Results.Hosts().ToList();
@@ -90,6 +97,15 @@ namespace SccmTool.App
             ExportDetailCommand = new RelayCommand(ExportDetail, () => DetailItems.Count > 0);
             OpenSoftwareCenterCommand = new RelayCommand(() => H.Main.OpenSoftwareCenter(new[] { _detailHost }, true), () => _detailHost.Length > 0);
             CopyDetailCommand = new RelayCommand(() => { UpdateStatus s; if (_details.TryGetValue(_detailHost, out s)) Ui.CopyText(_detailHost + "\r\n" + s.DetailText()); }, () => DetailItems.Count > 0);
+        }
+
+        private void ResetDetail()
+        {
+            _detailHost = "";
+            _pendingSelect = null;
+            DetailItems.Clear();
+            DetailTitle = "Alt panel: tabloda bir satır seçin ya da 'Tek cihaz' ile sorgulayın.";
+            CommandManager.InvalidateRequerySuggested();
         }
 
         public string SingleHost { get { return _single; } set { SetProperty(ref _single, (value ?? "").Trim()); } }

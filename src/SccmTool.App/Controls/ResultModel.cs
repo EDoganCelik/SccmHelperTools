@@ -223,15 +223,33 @@ namespace SccmTool.App
         {
             Rows.Remove(row);
             if (UniqueByHost && row.Key != null) _byHost.Remove(row.Key);
+            if (_selected.Contains(row)) SelectedRows = _selected.Where(r => !ReferenceEquals(r, row)).ToList();
             MarkDirty(true);
         }
 
+        /// <summary>
+        /// Tablo boşaltılır. Seçim de AÇIKÇA sıfırlanır: DataGrid, kaynak koleksiyon Reset olduğunda
+        /// SelectedCellsChanged olayını her zaman göndermiyor; seçim eski satırlarda kalınca işlemler
+        /// (seçim varsa seçililer) tabloda artık görünmeyen cihazları hedef alıyordu.
+        /// </summary>
         public void Clear()
         {
             Rows.Clear();
             _byHost.Clear();
+            if (_selected.Count > 0) SelectedRows = new List<ResultRow>();
             MarkDirty(true);
         }
+
+        /// <summary>Seçimden tabloda olmayan ya da süzgeç yüzünden görünmeyen satırları çıkarır (görünmeyen satır hedef olmamalı).</summary>
+        private void PruneSelection()
+        {
+            if (_selected.Count == 0) return;
+            var live = new HashSet<ResultRow>(Rows);
+            var keep = _selected.Where(r => live.Contains(r) && SafeContains(r)).ToList();
+            if (keep.Count != _selected.Count) SelectedRows = keep;
+        }
+
+        private bool SafeContains(ResultRow r) { try { return View.Contains(r); } catch { return true; } }
 
         public bool HasColumn(string key) { return Columns.Any(c => c.Key == key); }
         /// <summary>Kolon bu ekranda var ve kullanıcı "Kolonlar" menüsünden gizlememiş.</summary>
@@ -343,6 +361,7 @@ namespace SccmTool.App
             if (!_dirty) return;
             _dirty = false;
             if (_filterDirty) { _filterDirty = false; try { View.Refresh(); } catch { } }
+            PruneSelection();
             int ok = 0, warn = 0, fail = 0, pend = 0;
             foreach (var r in Rows)
             {

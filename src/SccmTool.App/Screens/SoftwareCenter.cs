@@ -528,8 +528,18 @@ namespace SccmTool.App
 
         private void Bulk(ObservableCollection<ScEntry> c, string action)
         {
-            var list = c.Where(e => e.IsChecked).ToList();
-            if (list.Count == 0) { Ui.Info("Önce satırları işaretleyin (grup başlığındaki 'Grubu işaretle' tüm cihazları işaretler)."); return; }
+            // yalnız GÖRÜNEN (süzgeçten geçen) işaretli satırlar: süzgeçle gizlenmiş işaretli satır hedef olmaz
+            var view = ReferenceEquals(c, AppEntries) ? AppsView : ReferenceEquals(c, UpdateEntries) ? UpdatesList : ReferenceEquals(c, PackageEntries) ? PackagesView
+                     : ReferenceEquals(c, TsEntries) ? TsView : ReferenceEquals(c, BaselineEntries) ? BaselinesView : null;
+            var list = view != null ? view.Cast<ScEntry>().Where(e => e.IsChecked).ToList() : c.Where(e => e.IsChecked).ToList();
+            int hidden = c.Count(e => e.IsChecked) - list.Count;
+            if (list.Count == 0)
+            {
+                Ui.Info(hidden > 0 ? hidden + " işaretli satır süzgeç yüzünden görünmüyor; işlem yalnız görünen satırlara uygulanır. Süzgeci kaldırın ya da görünen satırları işaretleyin."
+                                   : "Önce satırları işaretleyin (grup başlığındaki 'Grubu işaretle' tüm cihazları işaretler).");
+                return;
+            }
+            if (hidden > 0) H.Status(hidden + " işaretli satır süzgeç yüzünden görünmediği için işleme alınmadı.");
             RunEntries(list, action, false);
         }
 

@@ -42,9 +42,24 @@ namespace SccmTool.App
             Data.ContextMenuOpening += OnMenuOpening;
         }
 
+        private ResultView _hooked;
+        private bool _syncing;
+
+        /// <summary>Model seçimi boşalttıysa (tablo temizlendi / satır silindi / süzgeç) grid'deki seçim ve odak satırı da bırakılır.</summary>
+        private void OnModelSelectionChanged(object sender, EventArgs e)
+        {
+            if (_syncing || View == null || View.SelectedRows.Count > 0 || Data.SelectedCells.Count == 0) return;
+            _syncing = true;
+            try { Data.UnselectAllCells(); Data.CurrentCell = new DataGridCellInfo(); }
+            finally { _syncing = false; }
+        }
+
         private void OnViewChanged()
         {
             var v = View;
+            if (_hooked != null) _hooked.SelectionChanged -= OnModelSelectionChanged;
+            _hooked = v;
+            if (v != null) v.SelectionChanged += OnModelSelectionChanged;
             Root.DataContext = v;
             Data.Columns.Clear();
             Data.ItemsSource = null;
@@ -85,7 +100,7 @@ namespace SccmTool.App
 
         private void PushSelection()
         {
-            if (View == null) return;
+            if (View == null || _syncing) return;
             var rows = new List<ResultRow>();
             var seen = new HashSet<ResultRow>();
             foreach (var ci in Data.SelectedCells)
