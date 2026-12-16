@@ -48,7 +48,10 @@ namespace SccmTool.Core
         [DataMember(Order = 3)] public string SiteCode { get; set; }
     }
 
-    /// <summary>Paket(ler)i DP grubuna / DP'ye ekleme görevi. Windows Görev Zamanlayıcı'da "SccmTool_DP_..." adıyla durur.</summary>
+    /// <summary>
+    /// Paket(ler)i DP grubuna / DP'ye ekleme görevi. Zamanlama UYGULAMA İÇİNDE yürür (uygulama "farklı kullanıcı olarak" açıldığı için
+    /// Windows Görev Zamanlayıcı kullanılmaz): uygulama açıkken zamanı gelen görev çalışır; kapalıyken kaçırılan çalışma sonradan yapılmaz.
+    /// </summary>
     [DataContract]
     public sealed class DpTask
     {
@@ -69,6 +72,13 @@ namespace SccmTool.Core
         [DataMember(Order = 11)] public string Created { get; set; }
         /// <summary>Paket ID -> paket adı (görev listesinde ve günlükte ad görünsün diye saklanır).</summary>
         [DataMember(Order = 12)] public Dictionary<string, string> PackageNames { get; set; }
+        /// <summary>Son ele alınan planlı zaman (çalıştırıldı ya da kaçırıldı) "yyyy-MM-ddTHH:mm"; boş: hiç.</summary>
+        [DataMember(Order = 13)] public string LastSlot { get; set; }
+        /// <summary>Son sonuç metni (zaman · durum · ayrıntı).</summary>
+        [DataMember(Order = 14)] public string LastResult { get; set; }
+        [DataMember(Order = 15)] public bool LastOk { get; set; }
+        /// <summary>Duraklatılmış görev çalışmaz (silinmez).</summary>
+        [DataMember(Order = 16)] public bool Paused { get; set; }
 
         private static readonly Regex IdRx = new Regex("^[0-9a-f]{32}$", RegexOptions.CultureInvariant);
         public static bool IsValidId(string id) { return id != null && IdRx.IsMatch(id); }
@@ -85,6 +95,8 @@ namespace SccmTool.Core
             if (SiteCode == null) SiteCode = "";
             if (CreatedBy == null) CreatedBy = "";
             if (Created == null) Created = "";
+            if (LastSlot == null) LastSlot = "";
+            if (LastResult == null) LastResult = "";
             if (PackageNames == null) PackageNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             else if (!(PackageNames.Comparer is StringComparer)) PackageNames = new Dictionary<string, string>(PackageNames, StringComparer.OrdinalIgnoreCase);
         }
@@ -112,17 +124,33 @@ namespace SccmTool.Core
             }
         }
 
-        /// <summary>Şu andan sonraki ilk çalışma (bir kezlik ve geçmişse null).</summary>
-        public DateTime? NextRun(DateTime now)
+        private static DateTime? Parse(string v)
+        {
+            DateTime t;
+            return DateTime.TryParseExact(v ?? "", "yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? t : (DateTime?)null;
+        }
+
+        public static string Format(DateTime t) { return t.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture); }
+
+        public DateTime? LastSlotTime { get { return Parse(LastSlot); } }
+
+        /// <summary>
+        /// Sıradaki planlı zaman: hiç ele alınmadıysa ilk zaman, yoksa son ele alınan zamandan sonraki ilk tekrar.
+        /// Bir kezlik görev bir kez ele alındıysa null (tamamlandı). Tekrarlar ilk zamana göre hesaplanır (kayma olmaz).
+        /// </summary>
+        public DateTime? NextSlot()
         {
             var s = StartTime;
             if (!s.HasValue) return null;
-            if (s.Value >= now) return s.Value;
+            var last = LastSlotTime;
+            if (!last.HasValue || last.Value < s.Value) return s.Value;
             if (Mode == ModeOnce) return null;
             double step = Mode == ModeDaily ? 24 : IntervalHours;
-            double k = Math.Ceiling((now - s.Value).TotalHours / step);
+            double k = Math.Floor((last.Value - s.Value).TotalHours / step) + 1;
             return s.Value.AddHours(k * step);
         }
+
+        public bool Finished { get { return Mode == ModeOnce && NextSlot() == null; } }
 
         public string TargetText { get { return (TargetKind == KindDp ? "DP: " : "DP grubu: ") + string.Join(", ", Targets.Select(t => t.Name)); } }
         /// <summary>"Ad (ID), Ad (ID)" — ad bilinmiyorsa yalnız ID.</summary>
@@ -266,31 +294,6 @@ namespace SccmTool.Core
                     catch { Thread.Sleep(150); }
                 }
             }
-        }
-
-        public static string LastResultFile(string taskId) { return Path.Combine(Folder, "Gorev_" + taskId + ".last"); }
-
-        /// <summary>Zamanlanmış görevin son sonucu (tek satır): zaman TAB durum TAB metin.</summary>
-        public static void WriteLast(string taskId, bool ok, string text)
-        {
-            try
-            {
-                File.WriteAllText(LastResultFile(taskId), DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) + "\t" + (ok ? "OK" : "HATA") + "\t" +
-                                  (text ?? "").Replace("\r", " ").Replace("\n", " "), new UTF8Encoding(true));
-            }
-            catch { }
-        }
-
-        public static string ReadLast(string taskId)
-        {
-            try
-            {
-                string p = LastResultFile(taskId);
-                if (!File.Exists(p)) return "";
-                var parts = File.ReadAllText(p, Encoding.UTF8).Trim().Split('\t');
-                return parts.Length >= 3 ? parts[0] + " · " + parts[1] + " · " + parts[2] : string.Join(" ", parts);
-            }
-            catch { return ""; }
         }
     }
 
@@ -904,107 +907,6 @@ namespace SccmTool.Core
                 catch (Exception ex) { res.Errors += todo.Count; log(L(p) + " DP'lere eklenemedi: " + ErrorText.Innermost(ex), false); }
             }
             return res;
-        }
-    }
-
-    // =====================================================================
-    //  Windows Görev Zamanlayıcı (schtasks.exe + XML; yerel, ağ / ek kütüphane yok)
-    // =====================================================================
-
-    public static class DpTaskScheduler
-    {
-        public const string Arg = "--dp-task";
-
-        public static string TaskName(string id) { return "SccmTool_DP_" + id.Substring(0, 12); }
-
-        private static string SchTasks { get { return Path.Combine(Environment.SystemDirectory, "schtasks.exe"); } }
-
-        private static int RunSchTasks(string args, out string output)
-        {
-            var psi = new ProcessStartInfo(SchTasks, args)
-            {
-                UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
-                StandardErrorEncoding = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage)
-            };
-            using (var p = Process.Start(psi))
-            {
-                string o = p.StandardOutput.ReadToEnd();
-                string e = p.StandardError.ReadToEnd();
-                if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } output = "schtasks yanıt vermedi"; return -1; }
-                output = (o + " " + e).Trim();
-                return p.ExitCode;
-            }
-        }
-
-        private static string X(string s) { return SecurityElement.Escape(s ?? ""); }
-
-        public static string BuildXml(DpTask t, string exePath)
-        {
-            var start = t.StartTime ?? DateTime.Now.AddMinutes(5);
-            string sb = start.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
-            string trigger = t.Mode == DpTask.ModeDaily
-                ? "<CalendarTrigger><StartBoundary>" + sb + "</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>"
-                : "<TimeTrigger><StartBoundary>" + sb + "</StartBoundary><Enabled>true</Enabled>" +
-                  (t.Mode == DpTask.ModeHours ? "<Repetition><Interval>PT" + t.IntervalHours.ToString(CultureInfo.InvariantCulture) + "H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>" : "") +
-                  "</TimeTrigger>";
-            string user = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
-            return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
-                   "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
-                   "<RegistrationInfo><Author>" + X(user) + "</Author><Description>" + X("SccmTool DP ekleme: " + t.PackagesText + " -> " + t.TargetText) + "</Description></RegistrationInfo>" +
-                   "<Triggers>" + trigger + "</Triggers>" +
-                   "<Principals><Principal id=\"Author\"><UserId>" + X(user) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>" +
-                   "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>" +
-                   "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>false</StartWhenAvailable>" +
-                   "<RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden>" +
-                   "<ExecutionTimeLimit>PT2H</ExecutionTimeLimit><Priority>7</Priority></Settings>" +
-                   "<Actions Context=\"Author\"><Exec><Command>" + X(exePath) + "</Command><Arguments>" + Arg + " " + t.Id + "</Arguments></Exec></Actions>" +
-                   "</Task>";
-        }
-
-        /// <summary>Görevi (yeniden) oluşturur. Hata metni ya da null.</summary>
-        public static string Register(DpTask t, string exePath)
-        {
-            if (!DpTask.IsValidId(t.Id)) return "Geçersiz görev kimliği";
-            if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath)) return "Uygulama yolu bulunamadı: " + exePath;
-            string tmp = Path.Combine(Path.GetTempPath(), "SccmTool_DP_" + t.Id + ".xml");
-            try
-            {
-                File.WriteAllText(tmp, BuildXml(t, exePath), Encoding.Unicode);
-                string o;
-                int rc = RunSchTasks("/Create /TN \"" + TaskName(t.Id) + "\" /XML \"" + tmp + "\" /F", out o);
-                return rc == 0 ? null : "schtasks /Create çıkış kodu " + rc + ": " + o;
-            }
-            catch (Exception ex) { return ErrorText.Innermost(ex); }
-            finally { try { File.Delete(tmp); } catch { } }
-        }
-
-        public static string Delete(string id)
-        {
-            if (!DpTask.IsValidId(id)) return "Geçersiz görev kimliği";
-            try
-            {
-                string o;
-                if (!Exists(id)) return null;
-                int rc = RunSchTasks("/Delete /TN \"" + TaskName(id) + "\" /F", out o);
-                return rc == 0 ? null : "schtasks /Delete çıkış kodu " + rc + ": " + o;
-            }
-            catch (Exception ex) { return ErrorText.Innermost(ex); }
-        }
-
-        public static bool Exists(string id)
-        {
-            if (!DpTask.IsValidId(id)) return false;
-            try { string o; return RunSchTasks("/Query /TN \"" + TaskName(id) + "\"", out o) == 0; }
-            catch { return false; }
-        }
-
-        public static string RunNow(string id)
-        {
-            if (!DpTask.IsValidId(id)) return "Geçersiz görev kimliği";
-            try { string o; int rc = RunSchTasks("/Run /TN \"" + TaskName(id) + "\"", out o); return rc == 0 ? null : "schtasks /Run çıkış kodu " + rc + ": " + o; }
-            catch (Exception ex) { return ErrorText.Innermost(ex); }
         }
     }
 }

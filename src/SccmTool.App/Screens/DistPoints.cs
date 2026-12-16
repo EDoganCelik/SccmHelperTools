@@ -32,7 +32,7 @@ namespace SccmTool.App
         public string Targets { get { return Task.TargetText; } }
         public string Schedule { get { return Task.ScheduleText; } }
         public string Next { get; set; }
-        public string Registered { get; set; }
+        public string State { get; set; }
         public string Last { get; set; }
         public string Site { get { return Task.Server + " (" + Task.SiteCode + ")"; } }
         public string Kind { get; set; }
@@ -77,6 +77,7 @@ namespace SccmTool.App
             PicksView.Filter = o => PickFilter(o as DpPickRow);
             Tasks = new ObservableCollection<DpTaskRow>();
             InitInventory();
+            InitScheduler();
 
             Func<bool> idle = () => !IsBusy && H.Connected;
             LoadContentCommand = new RelayCommand(LoadContent, () => idle() && (_query ?? "").Trim().Length >= DpMonitorService.MinQueryLength);
@@ -99,9 +100,10 @@ namespace SccmTool.App
             PickChangedCommand = new RelayCommand(() => OnPropertyChanged("PickText"));
             AddNowCommand = new RelayCommand(() => AddOrSchedule(true), () => idle() && Picks.Any(r => r.IsChecked) && AddPackageList.Count > 0);
             ScheduleCommand = new RelayCommand(() => AddOrSchedule(false), () => idle() && Picks.Any(r => r.IsChecked) && AddPackageList.Count > 0);
-            RefreshTasksCommand = new RelayCommand(RefreshTasks, () => !IsBusy);
-            DeleteTaskCommand = new RelayCommand(DeleteTask, () => !IsBusy && _selTask != null);
-            RunTaskNowCommand = new RelayCommand(RunTaskNow, () => !IsBusy && _selTask != null);
+            RefreshTasksCommand = new RelayCommand(RefreshTasks);
+            DeleteTaskCommand = new RelayCommand(DeleteTask, () => _selTask != null);
+            RunTaskNowCommand = new RelayCommand(RunTaskNow, () => !SchedRunning && _selTask != null);
+            PauseTaskCommand = new RelayCommand(TogglePause, () => _selTask != null);
             OpenAddLogCommand = new RelayCommand(() => OpenLog(DpDistributorService.LogArea));
 
             RefreshCurrentCommand = new RelayCommand(() =>
@@ -829,6 +831,7 @@ namespace SccmTool.App
         public ICommand RefreshTasksCommand { get; private set; }
         public ICommand DeleteTaskCommand { get; private set; }
         public ICommand RunTaskNowCommand { get; private set; }
+        public ICommand PauseTaskCommand { get; private set; }
         public ICommand OpenAddLogCommand { get; private set; }
 
         private string _addPackages = "";
@@ -977,8 +980,9 @@ namespace SccmTool.App
             foreach (var p in task.PackageIds) foreach (var t in task.Targets) pairs.Add(PackageNames.Label(task.PackageNames, p) + " → " + t.Name);
             string kind = task.TargetKind == DpTask.KindDp ? "DP" : "DP grubu";
             string extra = "Paketler: " + task.PackagesText + "\n" + kind + ": " + string.Join(", ", task.Targets.Select(t => t.Name)) + "\nZaman: " + when +
-                           (now ? "" : "\n\nWindows Görev Zamanlayıcı'da '" + DpTaskScheduler.TaskName(task.Id) + "' oluşturulur ve bu kullanıcı oturumuyla çalışır " +
-                                       "(oturum açık olmalı; ekran kilitli olabilir). Zamanında bilgisayar kapalıysa o çalışma atlanır. Zaten ekli olanlar her çalışmada atlanır.");
+                           (now ? "" : "\n\nGörev UYGULAMA İÇİNDE, uygulamanın çalıştığı hesapla (" + Environment.UserDomainName + "\\" + Environment.UserName + ") çalışır. " +
+                                       "SccmTool o saatte açık olmalı (ekran kilitli olabilir). Uygulama kapalı ya da bilgisayar uykudaysa o çalışma kaçırılır ve sonradan yapılmaz. " +
+                                       "Zaten ekli olanlar her çalışmada atlanır.");
             var c = ConfirmDialog.Show(now ? "Paketi " + kind + "'na ekle" : "Zamanlanmış DP ekleme görevi", task.PackagesText + " → " + task.TargetText, pairs, "paket → hedef", extra,
                 "Paket içeriği hedef DP'lere gönderilir (ağ trafiği oluşur). Büyük paketler için mesai dışı saat önerilir.");
             if (c == null) return;
@@ -998,147 +1002,245 @@ namespace SccmTool.App
                 return;
             }
 
-            string exe = System.Reflection.Assembly.GetEntryAssembly().Location;
-            string regErr = DpTaskScheduler.Register(task, exe);
-            if (regErr != null)
-            {
-                WriteAddLine("Görev oluşturulamadı: " + regErr, false);
-                H.Log(Module, task.PackagesText, "DP ekleme görevi oluştur", OpState.Fail, regErr);
-                Ui.Error("Görev Zamanlayıcı'ya kaydedilemedi:\n" + regErr);
-                return;
-            }
             D.Tasks.Add(task);
             H.SaveSettings();
-            WriteAddLine("Görev oluşturuldu: " + DpTaskScheduler.TaskName(task.Id) + " · " + task.PackagesText + " → " + task.TargetText + " · " + when, true);
-            H.Log(Module, task.PackagesText, "DP ekleme görevi oluştur", OpState.Ok, task.TargetText + " · " + when + " · " + DpTaskScheduler.TaskName(task.Id));
-            H.Status("Zamanlanmış görev oluşturuldu: " + when);
+            WriteAddLine("Görev oluşturuldu: " + task.PackagesText + " → " + task.TargetText + " · " + when, true);
+            H.Log(Module, task.PackagesText, "DP ekleme görevi oluştur", OpState.Ok, task.TargetText + " · " + when);
+            H.Status("Zamanlanmış görev oluşturuldu: " + when + " (uygulama o saatte açık olmalı)");
             RefreshTasks();
+            UpdateKeepAwake();
         }
 
         // ---------- görev listesi ----------
 
         private DpTaskRow _selTask;
-        public DpTaskRow SelectedTask { get { return _selTask; } set { SetProperty(ref _selTask, value); } }
+        public DpTaskRow SelectedTask { get { return _selTask; } set { if (SetProperty(ref _selTask, value)) CommandManager.InvalidateRequerySuggested(); } }
 
+        /// <summary>Listeyi ayarlardan yeniler; eski görevlerde eksik paket adları (aynı sitedeyse) arka planda bir kez okunur.</summary>
         private void RefreshTasks()
         {
-            var defs = D.Tasks.ToList();
+            FillTasks();
             var site = H.Site;
-            var named = new Dictionary<string, Dictionary<string, string>>();   // eski görevler: eksik paket adları (aynı sitedeyse) okunur
-            Track(H.Jobs.StartSingle("Zamanlanmış DP görevleri", Module, ct => defs.Select(t =>
+            if (site == null || IsBusy) return;
+            var need = D.Tasks.Where(t => !t.HasAllNames && string.Equals(site.SiteCode, t.SiteCode, StringComparison.OrdinalIgnoreCase))
+                              .Select(t => new { t.Id, Ids = t.PackageIds.ToList() }).ToList();
+            if (need.Count == 0) return;
+            Track(H.Jobs.StartSingle("Görev paket adları", Module, ct => need.ToDictionary(n => n.Id, n => PackageNames.Resolve(site, n.Ids)), (map, err, cancelled) =>
             {
-                if (site != null && !t.HasAllNames && string.Equals(site.SiteCode, t.SiteCode, StringComparison.OrdinalIgnoreCase))
+                if (map == null) return;
+                foreach (var t in D.Tasks)
                 {
-                    var n = PackageNames.Resolve(site, t.PackageIds);
-                    if (n.Count > 0) lock (named) named[t.Id] = n;
+                    Dictionary<string, string> n;
+                    if (map.TryGetValue(t.Id, out n)) foreach (var kv in n) t.PackageNames[kv.Key] = kv.Value;
                 }
-                bool reg = DpTaskScheduler.Exists(t.Id);
-                var next = t.NextRun(DateTime.Now);
-                return new DpTaskRow
+                H.SaveSettings();
+                FillTasks();
+            }));
+        }
+
+        private void FillTasks()
+        {
+            string keep = _selTask != null ? _selTask.Task.Id : null;
+            Tasks.Clear();
+            foreach (var t in D.Tasks)
+            {
+                var next = t.NextSlot();
+                bool running = _runningTaskId == t.Id;
+                Tasks.Add(new DpTaskRow
                 {
                     Task = t,
-                    Registered = reg ? "Var (" + DpTaskScheduler.TaskName(t.Id) + ")" : "YOK — zamanlayıcıda bulunamadı",
-                    Next = !reg ? "-" : next.HasValue ? next.Value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) : "Tamamlandı (bir kezlik)",
-                    Last = DpLog.ReadLast(t.Id),
-                    Kind = !reg ? "fail" : DpLog.ReadLast(t.Id).Contains("· HATA ·") ? "warn" : next.HasValue ? "" : "muted"
-                };
-            }).ToList(), (rows, err, cancelled) =>
-            {
-                if (rows == null) return;
-                if (named.Count > 0)
-                {
-                    foreach (var t in D.Tasks)
-                    {
-                        Dictionary<string, string> n;
-                        if (named.TryGetValue(t.Id, out n)) foreach (var kv in n) t.PackageNames[kv.Key] = kv.Value;
-                    }
-                    H.SaveSettings();
-                }
-                Tasks.Clear();
-                foreach (var r in rows) Tasks.Add(r);
-            }));
+                    State = running ? "Çalışıyor" : t.Paused ? "Duraklatıldı" : t.Finished ? "Tamamlandı" : "Bekliyor",
+                    Next = t.Paused || t.Finished ? "-" : next.HasValue ? next.Value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) : "-",
+                    Last = t.LastResult,
+                    Kind = running ? "warn" : t.LastResult.Length > 0 && !t.LastOk ? "fail" : t.Paused || t.Finished ? "muted" : ""
+                });
+            }
+            _selTask = keep != null ? Tasks.FirstOrDefault(r => r.Task.Id == keep) : null;
+            OnPropertyChanged("SelectedTask");
+            OnPropertyChanged("SchedulerInfo");
+            CommandManager.InvalidateRequerySuggested();
         }
 
         private void DeleteTask()
         {
             var r = _selTask;
             if (r == null) return;
-            if (!Ui.Confirm("Zamanlanmış görev silinsin mi?\n\n" + r.Packages + " → " + r.Targets + "\n" + r.Schedule + "\n\n(Windows Görev Zamanlayıcı'daki '" +
-                            DpTaskScheduler.TaskName(r.Task.Id) + "' de silinir. Daha önce eklenmiş paketler DP'lerden kaldırılmaz.)")) return;
-            string e = DpTaskScheduler.Delete(r.Task.Id);
-            if (e != null) { Ui.Error("Görev Zamanlayıcı'dan silinemedi:\n" + e); return; }
+            if (_runningTaskId == r.Task.Id) { Ui.Info("Görev şu an çalışıyor; bitince silebilirsiniz."); return; }
+            if (!Ui.Confirm("Zamanlanmış görev silinsin mi?\n\n" + r.Packages + " → " + r.Targets + "\n" + r.Schedule +
+                            "\n\n(Daha önce eklenmiş paketler DP'lerden kaldırılmaz.)")) return;
             D.Tasks.RemoveAll(t => t.Id == r.Task.Id);
             H.SaveSettings();
-            try { System.IO.File.Delete(DpLog.LastResultFile(r.Task.Id)); } catch { }
-            WriteAddLine("Görev silindi: " + DpTaskScheduler.TaskName(r.Task.Id) + " · " + r.Packages + " → " + r.Targets, true);
+            WriteAddLine("Görev silindi: " + r.Packages + " → " + r.Targets + " · " + r.Schedule, true);
             H.Log(Module, r.Packages, "DP ekleme görevi sil", OpState.Ok, r.Targets + " · " + r.Schedule);
-            RefreshTasks();
+            FillTasks();
+            UpdateKeepAwake();
+        }
+
+        private void TogglePause()
+        {
+            var r = _selTask;
+            if (r == null) return;
+            r.Task.Paused = !r.Task.Paused;
+            H.SaveSettings();
+            WriteAddLine("Görev " + (r.Task.Paused ? "duraklatıldı" : "sürdürüldü") + ": " + r.Packages + " → " + r.Targets, true);
+            H.Log(Module, r.Packages, "DP ekleme görevi " + (r.Task.Paused ? "duraklat" : "sürdür"), OpState.Ok, r.Targets);
+            FillTasks();
+            UpdateKeepAwake();
         }
 
         private void RunTaskNow()
         {
             var r = _selTask;
             if (r == null) return;
-            if (!Ui.Confirm("Görev şimdi çalıştırılsın mı? (Zamanlamayı beklemeden; paketler hedeflere eklenir.)\n\n" + r.Packages + " → " + r.Targets)) return;
-            string e = DpTaskScheduler.RunNow(r.Task.Id);
-            if (e != null) { Ui.Error("Görev başlatılamadı:\n" + e); return; }
-            H.Log(Module, r.Packages, "DP ekleme görevi şimdi çalıştır", OpState.Ok, r.Targets);
-            H.Status("Görev başlatıldı; sonucu birkaç saniye sonra 'Yenile' ile görebilirsiniz.");
+            if (SchedRunning) { Ui.Info("Başka bir zamanlanmış görev çalışıyor; bitince tekrar deneyin."); return; }
+            if (!Ui.Confirm("Görev şimdi çalıştırılsın mı? (Zamanlamayı beklemeden; paketler hedeflere eklenir, zaten ekli olanlar atlanır.)\n\n" +
+                            r.Packages + " → " + r.Targets + "\n\nSıradaki planlı çalışma değişmez.")) return;
+            RunTask(r.Task, null, true);
         }
-    }
 
-    /// <summary>
-    /// Görev Zamanlayıcı'dan "SccmTool.exe --dp-task &lt;id&gt;" ile başlatılınca pencere açmadan görevi çalıştırır:
-    /// ayarlardaki tanımı okur, SMS Provider'a bağlanır, ekler, günlük + işlem kaydı yazar ve çıkar.
-    /// </summary>
-    public static class DpHeadless
-    {
-        public static int Run(string id)
+        // =====================================================================
+        //  UYGULAMA İÇİ ZAMANLAYICI
+        //  Uygulama "farklı kullanıcı olarak" (T1) açıldığı için Windows Görev Zamanlayıcı kullanılmaz: orada görev T1 adına
+        //  kaydedilir ve T1'in etkileşimli oturumu olmadığından çalışmaz. Bu zamanlayıcı uygulama açıkken 30 sn'de bir bakar,
+        //  zamanı gelen görevi uygulamanın kendi kimliğiyle (T1) çalıştırır. Uygulama kapalı / bilgisayar uykudayken geçen
+        //  zamanlar "KAÇIRILDI" olarak işaretlenir ve sonradan çalıştırılmaz (gündüz ağ yükü oluşmasın).
+        // =====================================================================
+
+        private DispatcherTimer _sched;
+        private JobInfo _schedJob;
+        private string _runningTaskId;
+        /// <summary>Planlı zamandan bu kadar sonrasına kadar hâlâ çalıştırılır (kısa uyku / yoğunluk payı); sonrası kaçırılmış sayılır.</summary>
+        private static readonly TimeSpan Grace = TimeSpan.FromMinutes(10);
+
+        private bool SchedRunning { get { return _schedJob != null && _schedJob.IsRunning; } }
+
+        private void InitScheduler()
         {
-            const string module = "Dağıtım Noktaları";
-            AuditLog audit = null;
-            try
+            _sched = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            _sched.Tick += (s, e) => SchedulerTick();
+            _sched.Start();
+            Later(SchedulerTick);   // açılışta: kapalıyken geçen zamanlar işaretlensin
+        }
+
+        public string SchedulerInfo
+        {
+            get
             {
-                if (!DpTask.IsValidId(id)) { DpLog.Write(DpDistributorService.LogArea, "HATA: geçersiz görev kimliği"); return 2; }
-                var store = new SettingsStore();
-                store.Load();
-                var s = store.Current;
-                WmiConnector.ProviderTimeout = TimeSpan.FromSeconds(s.Timeouts.ProviderTimeoutSec);
-                WmiConnector.Timeout = TimeSpan.FromSeconds(s.Timeouts.WmiTimeoutSec);
-                audit = new AuditLog();
-                var task = s.Dp.Tasks.FirstOrDefault(t => t.Id == id);
-                if (task == null)
+                var now = DateTime.Now;
+                var next = D.Tasks.Where(t => !t.Paused).Select(t => t.NextSlot()).Where(x => x.HasValue).Select(x => x.Value).OrderBy(x => x).FirstOrDefault();
+                return "Zamanlanmış görevler UYGULAMA İÇİNDE çalışır: SccmTool o saatte açık olmalı (ekran kilitli olabilir). " +
+                       (next != default(DateTime) ? "Sıradaki: " + next.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) + ". " : "") +
+                       "Bekleyen görev varken bilgisayar kendiliğinden uykuya geçmez.";
+            }
+        }
+
+        private void SchedulerTick()
+        {
+            var now = DateTime.Now;
+            bool changed = false;
+            foreach (var t in D.Tasks.ToList())
+            {
+                if (t.Paused) continue;
+                var due = t.NextSlot();
+                if (!due.HasValue || due.Value > now) continue;
+                if (now - due.Value > Grace)
                 {
-                    DpLog.Write(DpDistributorService.LogArea, "HATA: zamanlanmış görev ayarlarda yok (" + id + "); Görev Zamanlayıcı'dan silinebilir.");
-                    DpLog.WriteLast(id, false, "Görev tanımı ayarlarda bulunamadı");
-                    return 3;
+                    // kapalıyken / uykudayken geçen tüm zamanlar: sonradan çalıştırılmaz, işaretlenir
+                    var first = due.Value;
+                    var last = due.Value;
+                    int missed = 0;
+                    while (true)
+                    {
+                        missed++;
+                        t.LastSlot = DpTask.Format(last);
+                        var n = t.NextSlot();
+                        if (!n.HasValue || n.Value > now || now - n.Value <= Grace) break;
+                        last = n.Value;
+                    }
+                    string when = missed == 1 ? last.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)
+                                              : missed + " çalışma (" + first.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture) + " – " + last.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture) + ")";
+                    t.LastOk = false;
+                    t.LastResult = now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) + " · KAÇIRILDI · planlı " + when + " — uygulama kapalı ya da bilgisayar uykudaydı";
+                    WriteAddLine("[Zamanlanmış] KAÇIRILDI: " + t.PackagesText + " → " + t.TargetText + " · planlı " + when + " (sonradan çalıştırılmadı)", false);
+                    H.Log(Module, t.PackagesText, "DP ekleme görevi kaçırıldı", OpState.Warn, t.TargetText + " · planlı " + when);
+                    changed = true;
+                    due = t.NextSlot();
+                    if (!due.HasValue || due.Value > now) continue;
                 }
-                if (!System.Text.RegularExpressions.Regex.IsMatch(task.Server, "^[A-Za-z0-9][A-Za-z0-9._-]*$") || !System.Text.RegularExpressions.Regex.IsMatch(task.SiteCode, "^[A-Za-z0-9]{3}$"))
+                if (SchedRunning) continue;   // aynı anda tek görev; sıradaki bir sonraki bakışta
+                RunTask(t, due.Value, false);
+            }
+            if (changed) { H.SaveSettings(); FillTasks(); }
+            UpdateKeepAwake();
+        }
+
+        /// <summary>Görevi uygulamanın kimliğiyle çalıştırır. slot: planlı zaman (elle çalıştırmada null; sıradaki plan değişmez).</summary>
+        private void RunTask(DpTask t, DateTime? slot, bool manual)
+        {
+            if (slot.HasValue) t.LastSlot = DpTask.Format(slot.Value);   // önce işaretle: tekrar başlatılmasın
+            SmsSite site;
+            var cur = H.Site;
+            if (cur != null && string.Equals(cur.Server, t.Server, StringComparison.OrdinalIgnoreCase) && string.Equals(cur.SiteCode, t.SiteCode, StringComparison.OrdinalIgnoreCase)) site = cur;
+            else if (System.Text.RegularExpressions.Regex.IsMatch(t.Server ?? "", "^[A-Za-z0-9][A-Za-z0-9._-]*$") && System.Text.RegularExpressions.Regex.IsMatch(t.SiteCode ?? "", "^[A-Za-z0-9]{3}$"))
+                site = new SmsSite(t.Server, t.SiteCode);
+            else
+            {
+                t.LastOk = false;
+                t.LastResult = DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) + " · HATA · görevde geçersiz SMS Provider / site";
+                H.SaveSettings();
+                FillTasks();
+                return;
+            }
+            string tag = manual ? "[Elle]" : "[Zamanlanmış]";
+            _runningTaskId = t.Id;
+            H.SaveSettings();
+            FillTasks();
+            WriteAddLine("== " + tag + " başladı: " + t.PackagesText + " → " + t.TargetText + (slot.HasValue ? " · planlı " + slot.Value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) : "") +
+                         " · " + Environment.UserName + " ==", true);
+            _schedJob = H.Jobs.StartSingle("Zamanlanmış DP ekleme: " + t.PackagesText, Module, ct => DpDistributorService.Execute(site, t, false, WriteAddLine, ct), (res, err, cancelled) =>
+            {
+                _runningTaskId = null;
+                string end = res != null ? res.Summary : cancelled ? Texts.Cancelled : "Hata: " + err;
+                t.LastOk = res != null && res.Errors == 0;
+                t.LastResult = DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) + " · " + (t.LastOk ? "OK" : "HATA") + " · " + (manual ? "elle · " : "") + end;
+                WriteAddLine("== " + tag + " bitti: " + end + " ==", t.LastOk);
+                H.Log(Module, t.PackagesText, "DP ekleme " + tag, res == null ? OpState.Fail : res.Errors > 0 ? OpState.Warn : OpState.Ok, t.TargetText + " · " + end);
+                H.Status("Zamanlanmış DP ekleme " + (t.LastOk ? "tamamlandı" : "hatayla bitti") + ": " + end);
+                H.SaveSettings();
+                FillTasks();
+                UpdateKeepAwake();
+            });
+        }
+
+        /// <summary>Kapanışta uyarı için: bekleyen zamanlanmış görevler / çalışan redist döngüsü (yoksa boş).</summary>
+        public string PendingWorkText
+        {
+            get
+            {
+                var parts = new List<string>();
+                int pending = D.Tasks.Count(t => !t.Paused && t.NextSlot().HasValue);
+                if (pending > 0)
                 {
-                    DpLog.WriteLast(id, false, "Görevde geçersiz SMS Provider / site");
-                    return 4;
+                    var next = D.Tasks.Where(t => !t.Paused).Select(t => t.NextSlot()).Where(x => x.HasValue).Min();
+                    parts.Add(pending + " zamanlanmış DP ekleme görevi bekliyor (sıradaki: " + next.Value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) + ")");
                 }
-                var site = new SmsSite(task.Server, task.SiteCode);
-                DpLog.Write(DpDistributorService.LogArea, "== [Zamanlanmış] " + DpTaskScheduler.TaskName(id) + " başladı: " + task.PackagesText + " → " + task.TargetText + " · " + Environment.UserName + " ==");
-                var res = DpDistributorService.Execute(site, task, false, (line, ok) => DpLog.Write(DpDistributorService.LogArea, (ok ? "" : "HATA: ") + line), CancellationToken.None);
-                DpLog.Write(DpDistributorService.LogArea, "== [Zamanlanmış] bitti: " + res.Summary + " ==");
-                DpLog.WriteLast(id, res.Errors == 0, res.Summary);
-                audit.Write(module, task.PackagesText, "DP ekleme (zamanlanmış)", res.Errors > 0 ? OpState.Warn : OpState.Ok, task.TargetText + " · " + res.Summary);
-                return res.Errors == 0 ? 0 : 1;
+                if (RedistRunning) parts.Add("Redist döngüsü çalışıyor");
+                return string.Join("\n", parts);
             }
-            catch (Exception ex)
-            {
-                string m = ErrorText.Innermost(ex);
-                DpLog.Write(DpDistributorService.LogArea, "HATA: [Zamanlanmış] " + m);
-                DpLog.WriteLast(id ?? "", false, m);
-                try { DiagLog.Write("Zamanlanmış DP görevi", ex); } catch { }
-                if (audit != null) audit.Write(module, "-", "DP ekleme (zamanlanmış)", OpState.Fail, m);
-                return 1;
-            }
-            finally
-            {
-                if (audit != null) { try { audit.Flush(3000); audit.Dispose(); } catch { } }
-            }
+        }
+
+        // ---------- uyku engeli (yalnız bekleyen iş varken; ekran kilitlenebilir) ----------
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern uint SetThreadExecutionState(uint esFlags);
+        private const uint EsContinuous = 0x80000000, EsSystemRequired = 0x00000001;
+        private bool _awake;
+
+        private void UpdateKeepAwake()
+        {
+            bool want = RedistRunning || SchedRunning || D.Tasks.Any(t => !t.Paused && t.NextSlot().HasValue);
+            if (want == _awake) return;
+            try { SetThreadExecutionState(want ? EsContinuous | EsSystemRequired : EsContinuous); _awake = want; } catch { }
         }
     }
 }

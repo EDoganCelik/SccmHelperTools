@@ -157,6 +157,14 @@ namespace SccmTool.App
                     e.Cancel = true;
                     return;
                 }
+                // uygulama içi zamanlayıcı: kapanınca zamanlanmış DP görevleri / redist döngüsü çalışmaz
+                string pend = h.Main != null && h.Main.DistPoints != null ? h.Main.DistPoints.PendingWorkText : "";
+                if (pend.Length > 0 && running == 0 &&
+                    !Ui.Confirm(pend + "\n\nUygulama kapanırsa bunlar çalışmaz (zamanı gelen görevler 'kaçırıldı' olarak işaretlenir). Kapatılsın mı?", "Çıkış", true))
+                {
+                    e.Cancel = true;
+                    return;
+                }
                 foreach (var j in h.Jobs.Jobs.Where(x => x.IsRunning).ToList()) { try { j.Cancel(); } catch { } }
                 SaveWindowBounds(h);
             }

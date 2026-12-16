@@ -386,7 +386,7 @@
                                 <TextBox Text="{Binding IntervalHoursText, UpdateSourceTrigger=PropertyChanged}" Width="50" ToolTip="1-168 saat"/>
                             </StackPanel>
                             <Button Content="Zamanlanmış görev oluştur" Command="{Binding ScheduleCommand}" Style="{DynamicResource PrimaryButton}" Margin="12,0,0,0"
-                                    ToolTip="Windows Görev Zamanlayıcı'da bu kullanıcı adına görev oluşturur; zamanı gelince SccmTool pencere açmadan ekleme yapar ve günlüğe yazar."/>
+                                    ToolTip="Görev uygulama içinde saklanır; zamanı gelince SccmTool (açıksa) uygulamanın çalıştığı hesapla ekleme yapar ve günlüğe yazar."/>
                         </WrapPanel>
                     </Border>
                     <GridSplitter Grid.Row="4" HorizontalAlignment="Stretch" Height="6" Background="Transparent"/>
@@ -394,19 +394,23 @@
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <Button Content="Yenile (F5)" Command="{Binding RefreshTasksCommand}"/>
                             <Button Content="Şimdi çalıştır" Command="{Binding RunTaskNowCommand}" Margin="6,0,0,0"/>
+                            <Button Content="Duraklat / sürdür" Command="{Binding PauseTaskCommand}" Margin="6,0,0,0"/>
                             <Button Content="Görevi sil" Command="{Binding DeleteTaskCommand}" Margin="6,0,0,0"/>
                             <Button Content="Günlüğü aç" Command="{Binding OpenAddLogCommand}" Margin="6,0,0,0"/>
                         </StackPanel>
-                        <TextBlock Text="Zamanlanmış görevler (oturum açık olmalı; ekran kilitli olabilir)" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Zamanlanmış görevler" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding SchedulerInfo}" Style="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                        </StackPanel>
                     </DockPanel>
                     <DataGrid Grid.Row="6" ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask}" Style="{StaticResource DpGrid}" SelectionMode="Single" ContextMenu="{StaticResource GridCopyMenu}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Paketler (ad · ID)" Binding="{Binding Packages}" Width="300"/>
                             <DataGridTextColumn Header="Hedef" Binding="{Binding Targets}" Width="240"/>
                             <DataGridTextColumn Header="Zamanlama" Binding="{Binding Schedule}" Width="210"/>
+                            <DataGridTextColumn Header="Durum" Binding="{Binding State}" Width="95"/>
                             <DataGridTextColumn Header="Sonraki çalışma" Binding="{Binding Next}" Width="130"/>
-                            <DataGridTextColumn Header="Son sonuç" Binding="{Binding Last}" Width="280"/>
-                            <DataGridTextColumn Header="Görev Zamanlayıcı" Binding="{Binding Registered}" Width="220"/>
+                            <DataGridTextColumn Header="Son sonuç" Binding="{Binding Last}" Width="420"/>
                             <DataGridTextColumn Header="Site" Binding="{Binding Site}" Width="140"/>
                         </DataGrid.Columns>
                     </DataGrid>

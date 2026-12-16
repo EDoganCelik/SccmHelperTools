@@ -16,15 +16,6 @@ namespace SccmTool.App
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
-            // Görev Zamanlayıcı'dan: "SccmTool.exe --dp-task <id>" -> pencere açmadan zamanlanmış DP eklemeyi yap ve çık
-            if (e.Args.Length >= 2 && string.Equals(e.Args[0], DpTaskScheduler.Arg, StringComparison.OrdinalIgnoreCase))
-            {
-                ShutdownMode = ShutdownMode.OnExplicitShutdown;
-                System.Net.WebRequest.DefaultWebProxy = null;
-                int code = DpHeadless.Run(e.Args[1]);
-                Shutdown(code);
-                return;
-            }
             // App.config'teki <defaultProxy enabled="false"/> ile ayni: tek exe dagitiminda .config olmasa da
             // sistem proxy'si / otomatik proxy kesfi (WPAD) kullanilmaz. Uygulama HTTP kullanmaz; bu ek bir emniyettir.
             System.Net.WebRequest.DefaultWebProxy = null;
