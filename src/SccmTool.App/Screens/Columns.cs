@@ -16,7 +16,7 @@ namespace SccmTool.App
             { "Calisan_Servisler", P("Calisan_Servisler", 160) },
             { "Calismayan_Servisler", P("Calismayan_Servisler", 170) },
             { "CcmExec_Durumu", P("CcmExec", 95) },
-            { "SCCM_Kayit", P("SCCM_Kayit", 150) },
+            { "SCCM_Kayit", P("SCCM_Kayit", 290) },
             { "Boundary_Groups", P("Boundary Group(s)", 170) },
             { "OS_Build", P("Operating System Build", 140) },
             { "OS_Build_Anlik", P("OS Build (anlik)", 130) },

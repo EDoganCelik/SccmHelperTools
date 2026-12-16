@@ -520,7 +520,8 @@ namespace SccmTool.App
                 return OpState.Fail;
             if (r.ActionState == OpState.Warn || (r.ActionState == OpState.None && WarnAction.IsMatch(res)) || ts == "HEDEF_DEGIL" || ts == "DURUM_YOK" ||
                 (cc.Length > 0 && cc != "Running" && !KontrolEdil(cc)) ||
-                (sk.Length > 0 && sk != "Client yuklu (Active)" && !sk.StartsWith("Sorgulanmadi", StringComparison.OrdinalIgnoreCase)) ||
+                (sk.Length > 0 && !sk.StartsWith("Sorgulanmadi", StringComparison.OrdinalIgnoreCase) &&
+                 (!sk.StartsWith(DeviceRepository.ActiveText, StringComparison.Ordinal) || sk.IndexOf(DeviceRepository.AgentOfflineText, StringComparison.Ordinal) >= 0)) ||
                 (ad.Length > 0 && ad != "Enabled" && ad != "Sorgulanamadi" && ad != "Yukleniyor") ||
                 (nr.Length > 0 && !KontrolEdil(nr)) ||
                 note.Length > 0 || on == "Evet (dogrulanamadi)" || r["Mavi_Ekran"] == "VAR")

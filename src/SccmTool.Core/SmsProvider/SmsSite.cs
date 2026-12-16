@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Management;
 
@@ -52,6 +53,9 @@ namespace SccmTool.Core
         public SmsSystem Dev;
         public string BoundaryGroups = "";
         public string OsBuild = "";
+        /// <summary>SCCM'in istemci bildirim kanalı durumu (konsoldaki "Client Activity / Online": CNIsOnline). null: okunamadı.</summary>
+        public bool? AgentOnline;
+        public DateTime? LastOnline;
         public SmsSystem Ref { get { return Dev ?? Cands.FirstOrDefault(); } }
     }
 
@@ -67,7 +71,14 @@ namespace SccmTool.Core
             ManagementScope scope = null;
             string scopeErr = "";
             try { scope = site.Scope(); } catch (Exception ex) { scopeErr = ex.Message; }
-            string cdrCols = "ResourceID, Name, BoundaryGroups, DeviceOSBuild";   // ilk hatada 'ResourceID, Name, DeviceOSBuild'e duser
+            // ilk hatada BoundaryGroups (ConfigMgr 2002 oncesi), sonra CNIsOnline / CNLastOnlineTime birakilir
+            var cdrTries = new Queue<string>(new[]
+            {
+                "ResourceID, Name, BoundaryGroups, DeviceOSBuild, CNIsOnline, CNLastOnlineTime",
+                "ResourceID, Name, DeviceOSBuild, CNIsOnline, CNLastOnlineTime",
+                "ResourceID, Name, DeviceOSBuild"
+            });
+            string cdrCols = cdrTries.Dequeue();
             foreach (var part in Wql.Chunk(shorts, chunk))
             {
                 string w = Wql.OrClause(part, "Name");
@@ -96,6 +107,7 @@ namespace SccmTool.Core
                 }
 
                 var cdr = new Dictionary<uint, string[]>();
+                var online = new Dictionary<uint, Tuple<bool?, DateTime?>>();
                 string cdrErr = "";
                 if (err.Length == 0)
                 {
@@ -106,13 +118,16 @@ namespace SccmTool.Core
                             foreach (var o in site.Query(scope, "SELECT " + cdrCols + " FROM SMS_CombinedDeviceResources WHERE " + w))
                             {
                                 string bg = o.HasProp("BoundaryGroups") ? o.Str("BoundaryGroups") : "(bu SCCM surumunde yok)";
-                                cdr[WmiExt.ToUInt(o.Prop("ResourceID"))] = new[] { bg, o.Str("DeviceOSBuild") };
+                                uint rid = WmiExt.ToUInt(o.Prop("ResourceID"));
+                                cdr[rid] = new[] { bg, o.Str("DeviceOSBuild") };
+                                if (o.HasProp("CNIsOnline"))
+                                    online[rid] = Tuple.Create(o.Prop("CNIsOnline") != null ? WmiExt.ToBool(o.Prop("CNIsOnline")) : (bool?)null, WmiDate.Parse(o.Prop("CNLastOnlineTime")));
                             }
                             break;
                         }
                         catch (Exception ex)
                         {
-                            if (cdrCols.Contains("BoundaryGroups")) { cdrCols = "ResourceID, Name, DeviceOSBuild"; continue; }   // ConfigMgr 2002 oncesi
+                            if (cdrTries.Count > 0) { cdrCols = cdrTries.Dequeue(); cdr.Clear(); online.Clear(); continue; }
                             cdrErr = ex.Message;
                             break;
                         }
@@ -131,6 +146,8 @@ namespace SccmTool.Core
                     {
                         string[] v;
                         if (cdr.TryGetValue(info.Ref.ResourceId, out v)) { info.BoundaryGroups = v[0]; info.OsBuild = v[1]; }
+                        Tuple<bool?, DateTime?> on;
+                        if (online.TryGetValue(info.Ref.ResourceId, out on)) { info.AgentOnline = on.Item1; info.LastOnline = on.Item2; }
                     }
                     map[n] = info;
                 }
@@ -150,7 +167,7 @@ namespace SccmTool.Core
             if (q == null) return "Sorgulanmadi (SCCM baglantisi yok)";
             if (!q.Ok) return "Sorgulanamadi: " + q.Error;
             if (q.Cands.Count == 0) return "SCCM de kayitli degil";
-            if (q.Dev != null) return q.Dev.Active == 1 ? "Client yuklu (Active)" : "Client yuklu (Inactive)";
+            if (q.Dev != null) return ClientText(q);
             return "Kayit var, client yok / obsolete";
         }
 
@@ -159,8 +176,23 @@ namespace SccmTool.Core
         {
             if (info == null || !info.Ok) return "Sorgulanamadi";
             if (info.Cands.Count == 0) return "SCCM kaydi yok";
-            if (info.Dev != null) return info.Dev.Active == 1 ? "Client yuklu (Active)" : "Client yuklu (Inactive)";
+            if (info.Dev != null) return ClientText(info);
             return "Kayit var, client yok";
+        }
+
+        public const string ActiveText = "Client yuklu (Active)";
+        public const string AgentOfflineText = "Ajan cevrimdisi";
+
+        /// <summary>
+        /// "Active" yalnız SCCM'in istemciyi son günlerde aktif saydığını söyler; ajanın şu an bağlı olup olmadığını SÖYLEMEZ.
+        /// Konsoldaki çevrimiçi durumu (CNIsOnline) da eklenir: "Client yuklu (Active) · Ajan cevrimdisi (son: ...)".
+        /// </summary>
+        private static string ClientText(SccmDeviceInfo i)
+        {
+            string s = i.Dev.Active == 1 ? ActiveText : "Client yuklu (Inactive)";
+            if (!i.AgentOnline.HasValue) return s;
+            if (i.AgentOnline.Value) return s + " · Ajan cevrimici";
+            return s + " · " + AgentOfflineText + (i.LastOnline.HasValue ? " (son: " + i.LastOnline.Value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) + ")" : "");
         }
     }
 }
