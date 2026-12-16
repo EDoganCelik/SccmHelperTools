@@ -1,0 +1,418 @@
+<UserControl x:Class="SccmTool.App.DistPointsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SccmTool.App">
+    <UserControl.Resources>
+        <!-- Satır rengi: Kind = ok / warn / fail / muted -->
+        <Style x:Key="DpRow" TargetType="DataGridRow">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="ok"><Setter Property="Background" Value="{DynamicResource OkBg}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="warn"><Setter Property="Background" Value="{DynamicResource WarnBg}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="fail"><Setter Property="Background" Value="{DynamicResource FailBg}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="muted"><Setter Property="Foreground" Value="{DynamicResource MutedFg}"/></DataTrigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SelectionBg}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource SelectionFg}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="DpGrid" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="SelectionMode" Value="Extended"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="RowStyle" Value="{StaticResource DpRow}"/>
+            <Setter Property="MinRowHeight" Value="26"/>
+            <Setter Property="ClipboardCopyMode" Value="IncludeHeader"/>
+        </Style>
+        <Style x:Key="Num" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+        <Style x:Key="Lbl" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+        <Style x:Key="Chip" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="10,2"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+        <!-- Tablolar için sağ tık kopyalama menüsü (her tabloya ayrı örnek: x:Shared=False) -->
+        <!-- grup tablosunda tıklanabilir üye sayısı -->
+        <Style x:Key="LinkButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" TextDecorations="Underline" Background="Transparent"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <ContextMenu x:Key="GridCopyMenu" x:Shared="False">
+            <MenuItem Header="Hücreyi kopyala" Click="CopyCell_Click"/>
+            <MenuItem Header="Bu sütunu kopyala (seçili satırlar)" Click="CopyColumn_Click"/>
+            <MenuItem Header="Seçili satırları kopyala (başlıklarla, Excel'e yapıştırılabilir)" Click="CopyRows_Click"/>
+            <MenuItem Header="Tüm tabloyu kopyala" Click="CopyAll_Click"/>
+        </ContextMenu>
+        <ContextMenu x:Key="ListCopyMenu" x:Shared="False">
+            <MenuItem Header="Seçili satırları kopyala" Click="CopyListSelected_Click"/>
+            <MenuItem Header="Tümünü kopyala" Click="CopyListAll_Click"/>
+        </ContextMenu>
+    </UserControl.Resources>
+    <UserControl.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding RefreshCurrentCommand}"/>
+    </UserControl.InputBindings>
+
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Dağıtım Noktaları" Style="{DynamicResource H1}"/>
+        <TabControl SelectedIndex="{Binding TabIndex}">
+
+            <!-- ================= DP İZLEME ================= -->
+            <TabItem Header="DP İzleme (salt okur)">
+                <Grid Margin="0,6,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="110"/>
+                        <RowDefinition Height="6"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="2*" MinHeight="140"/>
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0" Style="{DynamicResource Toolbar}">
+                        <TextBlock Text="Paket ara:" Style="{StaticResource Lbl}" FontWeight="SemiBold"/>
+                        <TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" Width="260"
+                                 ToolTip="SCCM'de aranır: paket / uygulama adının bir parçası (en az 2 karakter) ya da Paket ID. Birden fazla paket: OEM019C3,OEM019C4">
+                            <TextBox.InputBindings><KeyBinding Key="Return" Command="{Binding LoadContentCommand}"/></TextBox.InputBindings>
+                        </TextBox>
+                        <Button Content="Getir (F5)" Command="{Binding LoadContentCommand}" Style="{DynamicResource PrimaryButton}" Margin="6,0,0,0"
+                                ToolTip="SMS_ObjectContentInfo: paketin kaç DP'ye hedeflendiği, kaçında yüklü / devam / hatalı olduğu."/>
+                        <CheckBox Content="60 sn'de bir yenile" IsChecked="{Binding AutoRefresh}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                  ToolTip="Açıkken bu ekran görünürken paket listesi ve seçili paketin DP durumları her dakika yeniden okunur."/>
+                        <TextBlock Text="Sonuçlarda süz:" Style="{StaticResource Lbl}" Margin="16,0,6,0"/>
+                        <TextBox Text="{Binding LocalFilter, UpdateSourceTrigger=PropertyChanged}" Width="160"/>
+                        <Button Content="Redist sekmesine aktar" Command="{Binding UseForRedistCommand}" Margin="12,0,0,0"
+                                ToolTip="Görünen paketleri (hatası olanlar varsa yalnız onları) Redist sekmesindeki paket listesine yazar."/>
+                        <Button Content="Excel'e aktar" Command="{Binding ExportContentCommand}" Margin="6,0,0,0"/>
+                    </WrapPanel>
+                    <StackPanel Grid.Row="1" Margin="0,0,0,4">
+                        <TextBlock Text="{Binding ContentTotals}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding ContentInfo}" Style="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <DataGrid Grid.Row="2" ItemsSource="{Binding ContentsView}" SelectedItem="{Binding SelectedContent}" Style="{StaticResource DpGrid}" ContextMenu="{StaticResource GridCopyMenu}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Paket ID" Binding="{Binding PackageId}" Width="90"/>
+                            <DataGridTextColumn Header="Ad" Binding="{Binding Name}" Width="280"/>
+                            <DataGridTextColumn Header="Tür" Binding="{Binding TypeText}" Width="120"/>
+                            <DataGridTemplateColumn Header="Tamamlanma" Width="170" SortMemberPath="Percent" ClipboardContentBinding="{Binding PercentText}">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="2,3">
+                                            <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="16"/>
+                                            <TextBlock Text="{Binding PercentText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Hedef DP" Binding="{Binding Targeted}" Width="75" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Başarılı" Binding="{Binding Installed}" Width="70" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Devam" Binding="{Binding InProgress}" Width="65" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Hata" Binding="{Binding Failed}" Width="60" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Bilinmiyor" Binding="{Binding Unknown}" Width="75" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Boyut (MB)" Binding="{Binding SizeMb, StringFormat=N1}" Width="85" ElementStyle="{StaticResource Num}"/>
+                            <DataGridTextColumn Header="Son güncelleme" Binding="{Binding LastUpdateText}" Width="120" SortMemberPath="LastUpdate"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <GridSplitter Grid.Row="3" HorizontalAlignment="Stretch" Height="6" Background="Transparent"/>
+
+                    <WrapPanel Grid.Row="4" Style="{DynamicResource Toolbar}">
+                        <TextBlock Text="Seçili paketin DP durumu:" Style="{StaticResource Lbl}" FontWeight="SemiBold"/>
+                        <Button Content="DP durumlarını getir" Command="{Binding LoadStatusesCommand}" Margin="0,0,10,0"/>
+                        <Button Content="{Binding CountAll}" Command="{Binding SetStatusFilterCommand}" CommandParameter="" Style="{StaticResource Chip}"/>
+                        <Button Content="{Binding CountOk}" Command="{Binding SetStatusFilterCommand}" CommandParameter="Başarılı" Style="{StaticResource Chip}" Background="{DynamicResource OkBg}"/>
+                        <Button Content="{Binding CountProgress}" Command="{Binding SetStatusFilterCommand}" CommandParameter="Devam ediyor" Style="{StaticResource Chip}" Background="{DynamicResource WarnBg}"/>
+                        <Button Content="{Binding CountFail}" Command="{Binding SetStatusFilterCommand}" CommandParameter="Hata" Style="{StaticResource Chip}" Background="{DynamicResource FailBg}"/>
+                        <Button Content="{Binding CountRemoval}" Command="{Binding SetStatusFilterCommand}" CommandParameter="Kaldırma" Style="{StaticResource Chip}"/>
+                        <Grid Width="190" Margin="6,0,0,0" VerticalAlignment="Center">
+                            <ProgressBar Value="{Binding StatusPercent, Mode=OneWay}" Maximum="100" Height="18"/>
+                            <TextBlock Text="{Binding StatusPercentText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11"/>
+                        </Grid>
+                        <TextBlock Text="DP ara:" Style="{StaticResource Lbl}" Margin="12,0,6,0"/>
+                        <TextBox Text="{Binding StatusTextFilter, UpdateSourceTrigger=PropertyChanged}" Width="140"/>
+                    </WrapPanel>
+                    <DockPanel Grid.Row="5" Margin="0,0,0,4">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="Hatalı DP'leri yeniden dağıt" Command="{Binding RedistSelectedCommand}" CommandParameter="{Binding SelectedItems, ElementName=statusGrid}"
+                                    ToolTip="Seçili satırlardaki (seçim yoksa görünen satırlardaki) 'Yükleme başarısız' DP'lere paketi yeniden gönderir. Onay + DRY-RUN."/>
+                            <Button Content="Kopyala" Command="{Binding CopyStatusesCommand}" CommandParameter="{Binding SelectedItems, ElementName=statusGrid}" Margin="6,0,0,0"/>
+                            <Button Content="Excel'e aktar" Command="{Binding ExportStatusesCommand}" Margin="6,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding StatusInfo}" Style="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <DataGrid x:Name="statusGrid" Grid.Row="6" ItemsSource="{Binding StatusesView}" Style="{StaticResource DpGrid}">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Hatalı DP'leri yeniden dağıt"
+                                          Command="{Binding PlacementTarget.DataContext.RedistSelectedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItems, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <Separator/>
+                                <MenuItem Header="Hücreyi kopyala" Click="CopyCell_Click"/>
+                                <MenuItem Header="Bu sütunu kopyala (seçili satırlar)" Click="CopyColumn_Click"/>
+                                <MenuItem Header="Seçili satırları kopyala (başlıklarla, Excel'e yapıştırılabilir)" Click="CopyRows_Click"/>
+                                <MenuItem Header="Tüm tabloyu kopyala" Click="CopyAll_Click"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="DP" Binding="{Binding Server}" Width="240"/>
+                            <DataGridTextColumn Header="Site" Binding="{Binding SiteCode}" Width="55"/>
+                            <DataGridTextColumn Header="Durum" Binding="{Binding StateText}" Width="190" SortMemberPath="State"/>
+                            <DataGridTextColumn Header="Son kopyalama" Binding="{Binding LastCopiedText}" Width="125" SortMemberPath="LastCopied"/>
+                            <DataGridTextColumn Header="Özet zamanı" Binding="{Binding SummaryDateText}" Width="125" SortMemberPath="SummaryDate"/>
+                            <DataGridTextColumn Header="Kaynak sürüm" Binding="{Binding SourceVersion}" Width="90" ElementStyle="{StaticResource Num}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- ================= DP'LER VE GRUPLAR ================= -->
+            <TabItem Header="DP'ler ve gruplar">
+                <Grid Margin="0,6,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="140"/>
+                        <RowDefinition Height="6"/>
+                        <RowDefinition Height="*" MinHeight="140"/>
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0" Style="{DynamicResource Toolbar}">
+                        <Button Content="DP'leri getir (F5)" Command="{Binding LoadInventoryCommand}" Style="{DynamicResource PrimaryButton}"
+                                ToolTip="Tüm DP'ler (SMS_DistributionPointInfo), DP başına içerik sayıları (SMS_DPStatusInfo), DP grupları ve üyelikleri (salt okur)."/>
+                        <TextBlock Text="DP ara:" Style="{StaticResource Lbl}" Margin="14,0,6,0"/>
+                        <TextBox Text="{Binding DpFilterText, UpdateSourceTrigger=PropertyChanged}" Width="180" ToolTip="Sunucu adı, site, grup adı ya da açıklamada arar."/>
+                        <CheckBox Content="Yalnız hatalı içeriği olan DP'ler" IsChecked="{Binding OnlyFailedDps}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        <Button Content="Excel'e aktar" Command="{Binding ExportDpsCommand}" Margin="12,0,0,0"/>
+                    </WrapPanel>
+                    <TextBlock Grid.Row="1" Text="{Binding InventoryInfo}" Style="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+
+                    <!-- üst: gruplar | DP'ler -->
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="380" MinWidth="220"/>
+                            <ColumnDefinition Width="6"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <DockPanel Grid.Column="0">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                                <Button DockPanel.Dock="Right" Content="Tüm DP'leri göster" Command="{Binding ClearGroupFilterCommand}"/>
+                                <TextBlock Text="DP grupları (üye sayısına tıklayın)" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DataGrid ItemsSource="{Binding DpGroups}" SelectedItem="{Binding SelectedGroup}" Style="{StaticResource DpGrid}" SelectionMode="Single" ContextMenu="{StaticResource GridCopyMenu}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Grup" Binding="{Binding Name}" Width="170"/>
+                                    <DataGridTemplateColumn Header="Üye" Width="70" SortMemberPath="Members" ClipboardContentBinding="{Binding Members}">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource LinkButton}" Content="{Binding MembersText}" HorizontalAlignment="Right"
+                                                        Command="{Binding DataContext.ShowGroupMembersCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                        ToolTip="Bu grubun üyesi olan DP'leri sağdaki tabloda göster"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Hatalı üye" Binding="{Binding FailedMembers}" Width="70" ElementStyle="{StaticResource Num}"/>
+                                    <DataGridTextColumn Header="Hatalı içerik" Binding="{Binding FailedContent}" Width="80" ElementStyle="{StaticResource Num}"/>
+                                    <DataGridTextColumn Header="Açıklama" Binding="{Binding Description}" Width="160"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                        <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Width="6" Background="Transparent"/>
+                        <DockPanel Grid.Column="2">
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding DpListTitle}" FontWeight="SemiBold" Margin="0,0,0,4" TextTrimming="CharacterEllipsis"/>
+                            <DataGrid ItemsSource="{Binding DpsView}" SelectedItem="{Binding SelectedDp}" Style="{StaticResource DpGrid}" ContextMenu="{StaticResource GridCopyMenu}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="DP" Binding="{Binding Server}" Width="220"/>
+                                    <DataGridTextColumn Header="Site" Binding="{Binding SiteCode}" Width="50"/>
+                                    <DataGridTextColumn Header="Tür" Binding="{Binding TypeText}" Width="120"/>
+                                    <DataGridTextColumn Header="Durum" Binding="{Binding StateText}" Width="130"/>
+                                    <DataGridTextColumn Header="Yüklü" Binding="{Binding Installed}" Width="60" ElementStyle="{StaticResource Num}"/>
+                                    <DataGridTextColumn Header="Devam" Binding="{Binding InProgress}" Width="60" ElementStyle="{StaticResource Num}"/>
+                                    <DataGridTextColumn Header="Hata" Binding="{Binding Failed}" Width="55" ElementStyle="{StaticResource Num}"/>
+                                    <DataGridTextColumn Header="Bilinmiyor" Binding="{Binding Unknown}" Width="72" ElementStyle="{StaticResource Num}"/>
+                                    <DataGridTextColumn Header="Son durum" Binding="{Binding LastStatusText}" Width="120" SortMemberPath="LastStatus"/>
+                                    <DataGridTextColumn Header="Grup" Binding="{Binding GroupCount}" Width="50" ElementStyle="{StaticResource Num}"/>
+                                    <DataGridTextColumn Header="DP grupları" Binding="{Binding Groups}" Width="260"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Grid>
+                    <GridSplitter Grid.Row="3" HorizontalAlignment="Stretch" Height="6" Background="Transparent"/>
+
+                    <!-- alt: seçili DP'nin içeriği | bilgileri -->
+                    <Grid Grid.Row="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="6"/>
+                            <ColumnDefinition Width="420" MinWidth="200"/>
+                        </Grid.ColumnDefinitions>
+                        <DockPanel Grid.Column="0">
+                            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                                <TextBlock Text="Seçili DP'deki sorunlu içerik:" Style="{StaticResource Lbl}" FontWeight="SemiBold"/>
+                                <CheckBox Content="Yüklü olanları da göster" IsChecked="{Binding DpIncludeOk}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <Button Content="İçeriği getir" Command="{Binding LoadDpContentCommand}"/>
+                                <Button Content="Hatalıları bu DP'ye yeniden dağıt" Command="{Binding RedistOnDpCommand}" CommandParameter="{Binding SelectedItems, ElementName=dpContentGrid}" Margin="6,0,0,0"
+                                        ToolTip="Seçili (seçim yoksa tüm) 'Yükleme başarısız' içerikleri bu DP'ye yeniden gönderir. Onay + DRY-RUN; kayıt Redist günlüğüne yazılır."/>
+                                <Button Content="Excel'e aktar" Command="{Binding ExportDpContentCommand}" Margin="6,0,0,0"/>
+                            </WrapPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding DpContentInfo}" Style="{DynamicResource Muted}" Margin="0,0,0,4" TextTrimming="CharacterEllipsis"/>
+                            <DataGrid x:Name="dpContentGrid" ItemsSource="{Binding DpContent}" Style="{StaticResource DpGrid}" ContextMenu="{StaticResource GridCopyMenu}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Paket adı" Binding="{Binding PackageName}" Width="260"/>
+                                    <DataGridTextColumn Header="Paket ID" Binding="{Binding PackageId}" Width="85"/>
+                                    <DataGridTextColumn Header="Durum" Binding="{Binding StateText}" Width="180" SortMemberPath="State"/>
+                                    <DataGridTextColumn Header="Son kopyalama" Binding="{Binding LastCopiedText}" Width="120" SortMemberPath="LastCopied"/>
+                                    <DataGridTextColumn Header="Özet zamanı" Binding="{Binding SummaryDateText}" Width="120" SortMemberPath="SummaryDate"/>
+                                    <DataGridTextColumn Header="Kaynak sürüm" Binding="{Binding SourceVersion}" Width="85" ElementStyle="{StaticResource Num}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                        <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Width="6" Background="Transparent"/>
+                        <DockPanel Grid.Column="2">
+                            <TextBlock DockPanel.Dock="Top" Text="DP bilgileri" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                            <DataGrid ItemsSource="{Binding DpProps}" Style="{StaticResource DpGrid}" ContextMenu="{StaticResource GridCopyMenu}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Özellik" Binding="{Binding Key}" Width="170"/>
+                                    <DataGridTextColumn Header="Değer" Binding="{Binding Value}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- ================= REDIST ================= -->
+            <TabItem Header="Redist (hatalı DP'leri yeniden dağıt)">
+                <DockPanel Margin="0,6,0,0">
+                    <Border DockPanel.Dock="Top" Style="{DynamicResource Card}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Belirlenen paketlerin 'Yükleme başarısız' DP'leri, verilen aralıkla tekrar tekrar yeniden dağıtılır (redist.exe ile aynı yöntem: SMS_DistributionPoint.RefreshNow). Değerler hatırlanır."
+                                       TextWrapping="Wrap" Style="{DynamicResource Muted}" Margin="0,0,0,8"/>
+                            <WrapPanel>
+                                <TextBlock Text="Paket ID'leri:" Style="{StaticResource Lbl}" FontWeight="SemiBold"/>
+                                <TextBox Text="{Binding RedistPackages, UpdateSourceTrigger=LostFocus}" Width="420"
+                                         ToolTip="Virgülle birden fazla: EDC00001,EDC00002. DP İzleme sekmesindeki 'Redist sekmesine aktar' ile de doldurulabilir."/>
+                                <TextBlock Text="Bekleme (dk):" Style="{StaticResource Lbl}" Margin="14,0,6,0"/>
+                                <TextBox Text="{Binding RedistSleepMin, UpdateSourceTrigger=LostFocus}" Width="60" ToolTip="İki döngü arası bekleme (1-1440 dk)."/>
+                                <TextBlock Text="Döngü sayısı:" Style="{StaticResource Lbl}" Margin="14,0,6,0"/>
+                                <TextBox Text="{Binding RedistCount, UpdateSourceTrigger=LostFocus}" Width="60" ToolTip="Kaç kez kontrol edilip yeniden dağıtılacağı (1-1000)."/>
+                                <Button Content="Başlat" Command="{Binding StartRedistCommand}" Style="{DynamicResource PrimaryButton}" Margin="14,0,0,0"/>
+                                <Button Content="Durdur" Command="{Binding StopRedistCommand}" Margin="6,0,0,0"/>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding RedistState}" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="Bugünün günlük dosyasını aç" Command="{Binding OpenRedistLogCommand}"/>
+                            <Button Content="Ekranı temizle" Command="{Binding ClearRedistLogCommand}" Margin="6,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock Text="Kayıt (en yeni üstte · dosya: Masaüstü\ServiceStatus\DP\yyyy-MM-dd-Redist.log · ayrıca İşlem Kaydı)" Style="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ListBox ItemsSource="{Binding RedistLog}" FontFamily="Consolas" FontSize="11.5" SelectionMode="Extended" ContextMenu="{StaticResource ListCopyMenu}"/>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ================= DP'YE EKLE ================= -->
+            <TabItem Header="DP'ye / DP grubuna ekle (zamanlanmış)">
+                <Grid Margin="0,6,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="120"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="6"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="100"/>
+                        <RowDefinition Height="90"/>
+                    </Grid.RowDefinitions>
+
+                    <WrapPanel Grid.Row="0" Style="{DynamicResource Toolbar}">
+                        <TextBlock Text="Paket ID'leri:" Style="{StaticResource Lbl}" FontWeight="SemiBold"/>
+                        <TextBox Text="{Binding AddPackages, UpdateSourceTrigger=PropertyChanged}" Width="300" ToolTip="Virgülle birden fazla: OEM019C3,OEM019C4"/>
+                        <TextBlock Text="Hedef:" Style="{StaticResource Lbl}" Margin="16,0,6,0" FontWeight="SemiBold"/>
+                        <RadioButton Content="DP grubu" IsChecked="{Binding TargetIsGroup}" VerticalAlignment="Center" Margin="0,0,10,0" GroupName="dpkind"/>
+                        <RadioButton Content="Dağıtım noktası (DP)" IsChecked="{Binding TargetIsDp}" VerticalAlignment="Center" GroupName="dpkind"/>
+                        <Button Content="Listeyi getir" Command="{Binding LoadPicksCommand}" Margin="12,0,0,0"/>
+                        <TextBlock Text="Süz:" Style="{StaticResource Lbl}" Margin="12,0,6,0"/>
+                        <TextBox Text="{Binding PickFilterText, UpdateSourceTrigger=PropertyChanged}" Width="150"/>
+                        <Button Content="Görünenleri seç" Command="{Binding CheckVisiblePicksCommand}" Margin="6,0,0,0"/>
+                        <Button Content="Seçimi kaldır" Command="{Binding UncheckPicksCommand}" Margin="6,0,0,0"/>
+                    </WrapPanel>
+                    <TextBlock Grid.Row="1" Text="{Binding PickText}" Style="{DynamicResource Muted}" Margin="0,0,0,4"/>
+                    <DataGrid Grid.Row="2" ItemsSource="{Binding PicksView}" Style="{StaticResource DpGrid}" ContextMenu="{StaticResource GridCopyMenu}">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Seç" Width="44" SortMemberPath="IsChecked" ClipboardContentBinding="{Binding IsChecked}">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Command="{Binding DataContext.PickChangedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Ad" Binding="{Binding Name}" Width="300"/>
+                            <DataGridTextColumn Header="Bilgi" Binding="{Binding Info}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <Border Grid.Row="3" Style="{DynamicResource Card}" Margin="0,6,0,0">
+                        <WrapPanel>
+                            <Button Content="Şimdi ekle" Command="{Binding AddNowCommand}" Margin="0,0,18,0"
+                                    ToolTip="Paketleri seçili hedeflere hemen ekler (zaten ekli olanlar atlanır). Onay + DRY-RUN."/>
+                            <TextBlock Text="ya da zamanla:" Style="{StaticResource Lbl}" FontWeight="SemiBold"/>
+                            <ComboBox ItemsSource="{Binding ModeItems}" SelectedIndex="{Binding ModeIndex}" Width="120"/>
+                            <TextBlock Text="Tarih:" Style="{StaticResource Lbl}" Margin="12,0,6,0"/>
+                            <DatePicker SelectedDate="{Binding StartDate}" Width="130"/>
+                            <TextBlock Text="Saat:" Style="{StaticResource Lbl}" Margin="12,0,6,0"/>
+                            <TextBox Text="{Binding StartTimeText, UpdateSourceTrigger=PropertyChanged}" Width="60" ToolTip="SS:dd, ör. 23:00"/>
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding ShowHours, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Aralık (saat):" Style="{StaticResource Lbl}" Margin="12,0,6,0"/>
+                                <TextBox Text="{Binding IntervalHoursText, UpdateSourceTrigger=PropertyChanged}" Width="50" ToolTip="1-168 saat"/>
+                            </StackPanel>
+                            <Button Content="Zamanlanmış görev oluştur" Command="{Binding ScheduleCommand}" Style="{DynamicResource PrimaryButton}" Margin="12,0,0,0"
+                                    ToolTip="Windows Görev Zamanlayıcı'da bu kullanıcı adına görev oluşturur; zamanı gelince SccmTool pencere açmadan ekleme yapar ve günlüğe yazar."/>
+                        </WrapPanel>
+                    </Border>
+                    <GridSplitter Grid.Row="4" HorizontalAlignment="Stretch" Height="6" Background="Transparent"/>
+                    <DockPanel Grid.Row="5" Margin="0,0,0,4">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="Yenile (F5)" Command="{Binding RefreshTasksCommand}"/>
+                            <Button Content="Şimdi çalıştır" Command="{Binding RunTaskNowCommand}" Margin="6,0,0,0"/>
+                            <Button Content="Görevi sil" Command="{Binding DeleteTaskCommand}" Margin="6,0,0,0"/>
+                            <Button Content="Günlüğü aç" Command="{Binding OpenAddLogCommand}" Margin="6,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock Text="Zamanlanmış görevler (oturum açık olmalı; ekran kilitli olabilir)" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <DataGrid Grid.Row="6" ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask}" Style="{StaticResource DpGrid}" SelectionMode="Single" ContextMenu="{StaticResource GridCopyMenu}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Paketler (ad · ID)" Binding="{Binding Packages}" Width="300"/>
+                            <DataGridTextColumn Header="Hedef" Binding="{Binding Targets}" Width="240"/>
+                            <DataGridTextColumn Header="Zamanlama" Binding="{Binding Schedule}" Width="210"/>
+                            <DataGridTextColumn Header="Sonraki çalışma" Binding="{Binding Next}" Width="130"/>
+                            <DataGridTextColumn Header="Son sonuç" Binding="{Binding Last}" Width="280"/>
+                            <DataGridTextColumn Header="Görev Zamanlayıcı" Binding="{Binding Registered}" Width="220"/>
+                            <DataGridTextColumn Header="Site" Binding="{Binding Site}" Width="140"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <ListBox Grid.Row="7" ItemsSource="{Binding AddLog}" FontFamily="Consolas" FontSize="11.5" Margin="0,6,0,0" SelectionMode="Extended" ContextMenu="{StaticResource ListCopyMenu}"/>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

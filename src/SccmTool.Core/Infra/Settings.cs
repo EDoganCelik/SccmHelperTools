@@ -102,6 +102,8 @@ namespace SccmTool.Core
         [DataMember(Order = 30)] public CheckExtras CheckExtras { get; set; }
         /// <summary>Şablon adı -> o şablonun dosya / registry kutuları (servisler ServiceSets'te).</summary>
         [DataMember(Order = 31)] public Dictionary<string, CheckExtras> TemplateExtras { get; set; }
+        /// <summary>Dağıtım Noktaları ekranı: redist paketleri / bekleme / döngü ve zamanlanmış DP ekleme görevleri.</summary>
+        [DataMember(Order = 32)] public DpSettings Dp { get; set; }
 
         /// <summary>Servis listesini ',' / ';' ile ayırır; boşlar ve tekrarlar (büyük/küçük harf duyarsız) atılır.</summary>
         public static List<string> ParseServiceList(string text)
@@ -139,6 +141,8 @@ namespace SccmTool.Core
                 };
             foreach (var k in ServiceSets.Keys.ToList())
                 if (string.IsNullOrWhiteSpace(k) || ServiceSets[k] == null || ServiceSets[k].Count == 0) ServiceSets.Remove(k);
+            if (Dp == null) Dp = new DpSettings();
+            Dp.Normalize();
             if (CheckExtras == null) CheckExtras = new CheckExtras();
             CheckExtras = CheckExtras.Normalized();
             if (TemplateExtras == null) TemplateExtras = new Dictionary<string, CheckExtras>();

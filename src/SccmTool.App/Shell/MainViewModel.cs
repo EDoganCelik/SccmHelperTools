@@ -39,6 +39,7 @@ namespace SccmTool.App
         public UpdatesViewModel Updates { get; private set; }
         public SoftwareCenterViewModel SoftwareCenter { get; private set; }
         public DeploymentsViewModel Deployments { get; private set; }
+        public DistPointsViewModel DistPoints { get; private set; }
         public AdDataViewModel AdData { get; private set; }
         public AuditLogViewModel AuditLog { get; private set; }
         public SettingsViewModel Settings { get; private set; }
@@ -76,10 +77,11 @@ namespace SccmTool.App
             Updates = new UpdatesViewModel();
             SoftwareCenter = new SoftwareCenterViewModel();
             Deployments = new DeploymentsViewModel();
+            DistPoints = new DistPointsViewModel();
             AdData = new AdDataViewModel();
             AuditLog = new AuditLogViewModel();
             Settings = new SettingsViewModel();
-            Screens = new List<ScreenViewModel> { Home, DeviceCheck, Scripts, Parser, TaskSequence, Collections, ClientActions, Updates, SoftwareCenter, Deployments, AdData, AuditLog, Settings };
+            Screens = new List<ScreenViewModel> { Home, DeviceCheck, Scripts, Parser, TaskSequence, Collections, ClientActions, Updates, SoftwareCenter, Deployments, DistPoints, AdData, AuditLog, Settings };
             NavItems = new ObservableCollection<NavItem>();
             RebuildNav();
             Card = new DeviceCardViewModel();

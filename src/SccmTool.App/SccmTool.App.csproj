@@ -195,6 +195,14 @@
       <DependentUpon>DeploymentsView.xaml</DependentUpon>
     </Compile>
     <Compile Include="Screens\Deployments.cs" />
+    <Page Include="Views\DistPointsView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Compile Include="Views\DistPointsView.xaml.cs">
+      <DependentUpon>DistPointsView.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Screens\DistPoints.cs" />
     <Compile Include="Controls\ResultModel.cs" />
     <Compile Include="Mvvm\Mvvm.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
@@ -286,6 +294,9 @@
     </Compile>
     <Compile Include="..\SccmTool.Core\SmsProvider\Deployments.cs">
       <Link>Core\SmsProvider\Deployments.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\SmsProvider\DistributionPoints.cs">
+      <Link>Core\SmsProvider\DistributionPoints.cs</Link>
     </Compile>
     <Compile Include="..\SccmTool.Core\SmsProvider\SugDeploy.cs">
       <Link>Core\SmsProvider\SugDeploy.cs</Link>
