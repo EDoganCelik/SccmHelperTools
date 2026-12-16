@@ -413,6 +413,65 @@
                     <ListBox Grid.Row="7" ItemsSource="{Binding AddLog}" FontFamily="Consolas" FontSize="11.5" Margin="0,6,0,0" SelectionMode="Extended" ContextMenu="{StaticResource ListCopyMenu}"/>
                 </Grid>
             </TabItem>
+
+            <!-- ================= PULL DP KAYNAKLARI ================= -->
+            <TabItem Header="Pull DP kaynakları">
+                <Grid Margin="0,6,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <WrapPanel Grid.Row="0" Style="{DynamicResource Toolbar}">
+                        <Button Content="Getir (F5)" Command="{Binding LoadPullCommand}" Style="{DynamicResource PrimaryButton}"
+                                ToolTip="Pull DP'lerin kaynak DP listesi (DP rol ayarları: SourceDistributionPoints / SourceDPRanks). SQL'deki vPullDPFullmap ile aynı bilgi; salt okur."/>
+                        <TextBlock Text="Ara:" Style="{StaticResource Lbl}" Margin="14,0,6,0"/>
+                        <TextBox Text="{Binding PullFilterText, UpdateSourceTrigger=PropertyChanged}" Width="200" ToolTip="Kaynak DP ya da o kaynağı kullanan pull DP adında arar."/>
+                        <Button Content="Excel'e aktar" Command="{Binding ExportPullCommand}" Margin="12,0,0,0"/>
+                    </WrapPanel>
+                    <TextBlock Grid.Row="1" Text="{Binding PullInfo}" Style="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="520" MinWidth="260"/>
+                            <ColumnDefinition Width="6"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <DockPanel Grid.Column="0">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                                <Button DockPanel.Dock="Right" Content="Tüm eşlemeler" Command="{Binding ShowPullOfSourceCommand}" CommandParameter="{x:Null}"/>
+                                <TextBlock Text="Kaynak DP'ler (sayıya tıklayın: o kaynaktan çeken pull DP'ler)" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <DataGrid ItemsSource="{Binding PullSourcesView}" SelectedItem="{Binding SelectedPullSource}" Style="{StaticResource DpGrid}" SelectionMode="Single" ContextMenu="{StaticResource GridCopyMenu}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Kaynak DP" Binding="{Binding SourceServer}" Width="230"/>
+                                    <DataGridTemplateColumn Header="Pull DP sayısı" Width="100" SortMemberPath="Total" ClipboardContentBinding="{Binding Total}">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource LinkButton}" Content="{Binding TotalText}" HorizontalAlignment="Right"
+                                                        Command="{Binding DataContext.ShowPullOfSourceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="1. öncelik" Binding="{Binding Rank1}" Width="72" ElementStyle="{StaticResource Num}"/>
+                                    <DataGridTextColumn Header="Diğer öncelik" Binding="{Binding OtherRank}" Width="90" ElementStyle="{StaticResource Num}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                        <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Width="6" Background="Transparent"/>
+                        <DockPanel Grid.Column="2">
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding PullLinksTitle}" FontWeight="SemiBold" Margin="0,0,0,4" TextTrimming="CharacterEllipsis"/>
+                            <DataGrid ItemsSource="{Binding PullLinks}" Style="{StaticResource DpGrid}" ContextMenu="{StaticResource GridCopyMenu}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Pull DP" Binding="{Binding PullServer}" Width="230"/>
+                                    <DataGridTextColumn Header="Kaynak DP" Binding="{Binding SourceServer}" Width="230"/>
+                                    <DataGridTextColumn Header="Öncelik" Binding="{Binding RankText}" Width="65" SortMemberPath="Rank"/>
+                                    <DataGridTextColumn Header="Pull DP'nin tüm kaynakları" Binding="{Binding AllSources}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Grid>
+                </Grid>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </UserControl>

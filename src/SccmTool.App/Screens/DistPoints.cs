@@ -77,6 +77,7 @@ namespace SccmTool.App
             PicksView.Filter = o => PickFilter(o as DpPickRow);
             Tasks = new ObservableCollection<DpTaskRow>();
             InitInventory();
+            InitPull();
 
             Func<bool> idle = () => !IsBusy && H.Connected;
             LoadContentCommand = new RelayCommand(LoadContent, () => idle() && (_query ?? "").Trim().Length >= DpMonitorService.MinQueryLength);
@@ -109,6 +110,7 @@ namespace SccmTool.App
                 if (_tab == 0) LoadContent();
                 else if (_tab == 1) LoadInventory();
                 else if (_tab == 3) RefreshTasks();
+                else if (_tab == 4) LoadPull();
             }, () => !IsBusy && H.Connected);
 
             _query = D.MonitorQuery;
@@ -162,12 +164,18 @@ namespace SccmTool.App
             InventoryInfo = "DP listesi için 'DP'leri getir' (F5).";
             DpContentInfo = "";
             OnPropertyChanged("DpListTitle");
+            PullSources.Clear();
+            PullLinks.Clear();
+            _allPullLinks = new List<PullDpLink>();
+            _selPullSrc = null; OnPropertyChanged("SelectedPullSource"); OnPropertyChanged("PullLinksTitle");
+            PullInfo = "Pull DP'lerin hangi kaynak DP'lerden içerik çektiğini görmek için 'Getir' (F5).";
         }
 
         public override void OnActivated()
         {
             if (_tab == 1 && Dps.Count == 0 && H.Connected && !IsBusy) LoadInventory();
             if (_tab == 3 && Tasks.Count == 0 && D.Tasks.Count > 0) RefreshTasks();
+            if (_tab == 4 && PullSources.Count == 0 && H.Connected && !IsBusy) LoadPull();
         }
 
         // =====================================================================
@@ -673,6 +681,115 @@ namespace SccmTool.App
             var data = DpContent.Select(r => new[] { r.PackageName, r.PackageId, r.StateText, r.LastCopiedText, r.SummaryDateText, r.SourceVersion.ToString(CultureInfo.InvariantCulture), r.Server }
                 .Select(Cell).ToArray()).ToList();
             ExportXlsx("DP_icerik_" + (_selDp != null ? _selDp.Server.Split('.')[0] : ""), header, data, "DP içeriği");
+        }
+
+        // =====================================================================
+        //  PULL DP KAYNAKLARI (vPullDPFullmap karşılığı; salt okur)
+        // =====================================================================
+
+        public ObservableCollection<PullSourceRow> PullSources { get; private set; }
+        public ICollectionView PullSourcesView { get; private set; }
+        public ObservableCollection<PullDpLink> PullLinks { get; private set; }
+        public ICommand LoadPullCommand { get; private set; }
+        public ICommand ShowPullOfSourceCommand { get; private set; }
+        public ICommand ExportPullCommand { get; private set; }
+        private List<PullDpLink> _allPullLinks = new List<PullDpLink>();
+
+        private void InitPull()
+        {
+            PullSources = new ObservableCollection<PullSourceRow>();
+            PullSourcesView = CollectionViewSource.GetDefaultView(PullSources);
+            PullSourcesView.Filter = o => PullFilterFn(o as PullSourceRow);
+            PullLinks = new ObservableCollection<PullDpLink>();
+            LoadPullCommand = new RelayCommand(LoadPull, () => !IsBusy && H.Connected);
+            ShowPullOfSourceCommand = new RelayCommand(p => SelectedPullSource = p as PullSourceRow);   // null: tüm eşlemeler
+            ExportPullCommand = new RelayCommand(ExportPull, () => PullSources.Count > 0);
+        }
+
+        private string _pullInfo = "Pull DP'lerin hangi kaynak DP'lerden içerik çektiğini görmek için 'Getir' (F5).";
+        public string PullInfo { get { return _pullInfo; } private set { SetProperty(ref _pullInfo, value); } }
+
+        private string _pullFilter = "";
+        /// <summary>Kaynak DP adında ya da o kaynağı kullanan pull DP adlarında arar.</summary>
+        public string PullFilterText { get { return _pullFilter; } set { if (SetProperty(ref _pullFilter, value ?? "")) PullSourcesView.Refresh(); } }
+
+        private bool PullFilterFn(PullSourceRow r)
+        {
+            if (r == null) return false;
+            string f = _pullFilter.Trim();
+            return f.Length == 0 || (r.SourceServer ?? "").IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0
+                   || r.Links.Any(l => (l.PullServer ?? "").IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        private PullSourceRow _selPullSrc;
+        /// <summary>Seçili kaynak DP: sağdaki tablo bu kaynaktan içerik çeken pull DP'leri gösterir (null: tüm eşlemeler).</summary>
+        public PullSourceRow SelectedPullSource
+        {
+            get { return _selPullSrc; }
+            set
+            {
+                if (!SetProperty(ref _selPullSrc, value)) return;
+                PullLinks.Clear();
+                foreach (var l in value != null ? value.Links : _allPullLinks) PullLinks.Add(l);
+                OnPropertyChanged("PullLinksTitle");
+            }
+        }
+
+        public string PullLinksTitle
+        {
+            get
+            {
+                return _selPullSrc != null
+                    ? "'" + _selPullSrc.SourceServer + "' kaynağından çeken pull DP'ler: " + _selPullSrc.Total + " (1. öncelik " + _selPullSrc.Rank1 + ")"
+                    : "Tüm pull DP → kaynak eşlemeleri: " + _allPullLinks.Count;
+            }
+        }
+
+        private void LoadPull()
+        {
+            var site = H.Site;
+            if (site == null) return;
+            string keep = _selPullSrc != null ? _selPullSrc.SourceServer : null;
+            PullInfo = "Pull DP kaynakları okunuyor (pull DP başına bir okuma)...";
+            Track(H.Jobs.StartSingle("Pull DP kaynakları", Module, ct => PullDpService.Load(site, ct), (map, err, cancelled) =>
+            {
+                if (map == null) { PullInfo = cancelled ? Texts.Cancelled : "Okunamadı: " + err; return; }
+                _allPullLinks = map.Links.OrderBy(l => l.PullServer, StringComparer.OrdinalIgnoreCase).ThenBy(l => l.Rank).ToList();
+                PullSources.Clear();
+                foreach (var r in map.BySource()) PullSources.Add(r);
+                _selPullSrc = null;
+                SelectedPullSource = keep != null ? PullSources.FirstOrDefault(r => string.Equals(r.SourceServer, keep, StringComparison.OrdinalIgnoreCase)) : null;
+                if (SelectedPullSource == null) { PullLinks.Clear(); foreach (var l in _allPullLinks) PullLinks.Add(l); OnPropertyChanged("SelectedPullSource"); OnPropertyChanged("PullLinksTitle"); }
+                PullInfo = map.PullCount + " pull DP · " + PullSources.Count + " kaynak DP · " + map.Links.Count + " eşleme" +
+                           (map.PullWithoutSource.Count > 0 ? " · kaynağı tanımlı olmayan pull DP: " + string.Join(", ", map.PullWithoutSource) : "") +
+                           " · okundu " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) +
+                           (map.Notes.Count > 0 ? " · UYARI: " + string.Join(" | ", map.Notes.Take(5)) + (map.Notes.Count > 5 ? " (+" + (map.Notes.Count - 5) + ")" : "") : "");
+            }));
+        }
+
+        private void ExportPull()
+        {
+            var header = new[] { "Kaynak DP", "Pull DP", "Öncelik", "Pull DP'nin tüm kaynakları" };
+            var data = _allPullLinks.OrderBy(l => l.SourceServer, StringComparer.OrdinalIgnoreCase).ThenBy(l => l.Rank).ThenBy(l => l.PullServer, StringComparer.OrdinalIgnoreCase)
+                .Select(l => new[] { l.SourceServer, l.PullServer, l.RankText, l.AllSources }.Select(Cell).ToArray()).ToList();
+            var sum = PullSourcesView.Cast<PullSourceRow>().Select(r => new[]
+            {
+                r.SourceServer, r.Total.ToString(CultureInfo.InvariantCulture), r.Rank1.ToString(CultureInfo.InvariantCulture), r.OtherRank.ToString(CultureInfo.InvariantCulture), r.SourceIsPull ? "Evet" : ""
+            }.Select(Cell).ToArray()).ToList();
+            try
+            {
+                string path = Ui.SaveFile("Excel Dosyası (*.xlsx)|*.xlsx", "PullDP_kaynaklari_" + Ui.ExportStamp() + ".xlsx", DataDir.Path);
+                if (path == null) return;
+                // iki ayrı dosya yerine: önce özet, altında ayrıntı (tek sayfa yazıcı)
+                var rows = new List<string[]>(sum);
+                rows.Add(new[] { "", "", "", "", "" });
+                rows.Add(new[] { "Kaynak DP", "Pull DP", "Öncelik", "Pull DP'nin tüm kaynakları", "" });
+                rows.AddRange(data.Select(d => d.Concat(new[] { "" }).ToArray()));
+                XlsxWriter.Write(path, new[] { "Kaynak DP", "Pull DP sayısı", "1. öncelik", "Diğer öncelik", "Kaynak da pull DP" }, rows, "Pull DP kaynakları");
+                H.Status("Dışa aktarıldı: " + path);
+                Ui.OpenLocalFile(path);
+            }
+            catch (Exception ex) { Ui.Error("Dışa aktarma hatası: " + ex.Message); }
         }
 
         // =====================================================================
