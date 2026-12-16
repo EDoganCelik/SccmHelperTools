@@ -1008,7 +1008,6 @@ namespace SccmTool.App
             H.Log(Module, task.PackagesText, "DP ekleme görevi oluştur", OpState.Ok, task.TargetText + " · " + when);
             H.Status("Zamanlanmış görev oluşturuldu: " + when + " (uygulama o saatte açık olmalı)");
             RefreshTasks();
-            UpdateKeepAwake();
         }
 
         // ---------- görev listesi ----------
@@ -1073,7 +1072,6 @@ namespace SccmTool.App
             WriteAddLine("Görev silindi: " + r.Packages + " → " + r.Targets + " · " + r.Schedule, true);
             H.Log(Module, r.Packages, "DP ekleme görevi sil", OpState.Ok, r.Targets + " · " + r.Schedule);
             FillTasks();
-            UpdateKeepAwake();
         }
 
         private void TogglePause()
@@ -1085,7 +1083,6 @@ namespace SccmTool.App
             WriteAddLine("Görev " + (r.Task.Paused ? "duraklatıldı" : "sürdürüldü") + ": " + r.Packages + " → " + r.Targets, true);
             H.Log(Module, r.Packages, "DP ekleme görevi " + (r.Task.Paused ? "duraklat" : "sürdür"), OpState.Ok, r.Targets);
             FillTasks();
-            UpdateKeepAwake();
         }
 
         private void RunTaskNow()
@@ -1130,7 +1127,7 @@ namespace SccmTool.App
                 var next = D.Tasks.Where(t => !t.Paused).Select(t => t.NextSlot()).Where(x => x.HasValue).Select(x => x.Value).OrderBy(x => x).FirstOrDefault();
                 return "Zamanlanmış görevler UYGULAMA İÇİNDE çalışır: SccmTool o saatte açık olmalı (ekran kilitli olabilir). " +
                        (next != default(DateTime) ? "Sıradaki: " + next.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) + ". " : "") +
-                       "Bekleyen görev varken bilgisayar kendiliğinden uykuya geçmez.";
+                       "Bilgisayar uyku / hazırda bekletme ayarlarına dokunulmaz; uykudayken geçen zaman kaçırılmış sayılır.";
             }
         }
 
@@ -1171,7 +1168,6 @@ namespace SccmTool.App
                 RunTask(t, due.Value, false);
             }
             if (changed) { H.SaveSettings(); FillTasks(); }
-            UpdateKeepAwake();
         }
 
         /// <summary>Görevi uygulamanın kimliğiyle çalıştırır. slot: planlı zaman (elle çalıştırmada null; sıradaki plan değişmez).</summary>
@@ -1208,7 +1204,6 @@ namespace SccmTool.App
                 H.Status("Zamanlanmış DP ekleme " + (t.LastOk ? "tamamlandı" : "hatayla bitti") + ": " + end);
                 H.SaveSettings();
                 FillTasks();
-                UpdateKeepAwake();
             });
         }
 
@@ -1227,20 +1222,6 @@ namespace SccmTool.App
                 if (RedistRunning) parts.Add("Redist döngüsü çalışıyor");
                 return string.Join("\n", parts);
             }
-        }
-
-        // ---------- uyku engeli (yalnız bekleyen iş varken; ekran kilitlenebilir) ----------
-
-        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
-        private static extern uint SetThreadExecutionState(uint esFlags);
-        private const uint EsContinuous = 0x80000000, EsSystemRequired = 0x00000001;
-        private bool _awake;
-
-        private void UpdateKeepAwake()
-        {
-            bool want = RedistRunning || SchedRunning || D.Tasks.Any(t => !t.Paused && t.NextSlot().HasValue);
-            if (want == _awake) return;
-            try { SetThreadExecutionState(want ? EsContinuous | EsSystemRequired : EsContinuous); _awake = want; } catch { }
         }
     }
 }
