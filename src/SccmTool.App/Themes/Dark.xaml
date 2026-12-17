@@ -15,6 +15,9 @@
     <SolidColorBrush x:Key="NavBg" Color="#1B1E24"/>
     <SolidColorBrush x:Key="NavSelBg" Color="#26324A"/>
     <SolidColorBrush x:Key="OkBg" Color="#1A6833"/>
+    <!-- ilerleme çubuğu: koyu zeminde göz almayan yeşil, yazı (açık renk) üstünde okunur -->
+    <SolidColorBrush x:Key="ProgressFg" Color="#2E8B4E"/>
+    <SolidColorBrush x:Key="ProgressTrackBg" Color="#2A2F39"/>
     <SolidColorBrush x:Key="WarnBg" Color="#745C0C"/>
     <SolidColorBrush x:Key="FailBg" Color="#8C2B33"/>
     <SolidColorBrush x:Key="PendingBg" Color="#454C5A"/>

@@ -161,6 +161,24 @@
         <Setter Property="Foreground" Value="{DynamicResource TextFg}"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
+    <!-- İlerleme çubuğu: tema renkleriyle (koyu temada beyaz zemin kalmasın) -->
+    <Style TargetType="ProgressBar">
+        <Setter Property="Background" Value="{DynamicResource ProgressTrackBg}"/>
+        <Setter Property="Foreground" Value="{DynamicResource ProgressFg}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">
+                        <Grid x:Name="PART_Track">
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="2"/>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource TextFg}"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>

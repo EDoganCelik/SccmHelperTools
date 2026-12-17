@@ -176,8 +176,6 @@ namespace SccmTool.Core
                     if (reply.IsFault)
                     {
                         var buf = reply.CreateBufferedCopy(8 * 1024 * 1024);
-                        string raw = "";
-                        try { raw = buf.CreateMessage().ToString(); } catch { }
                         var f = MessageFault.CreateFault(buf.CreateMessage(), 256 * 1024);
                         string reason = "";
                         try { reason = f.Reason.GetMatchingTranslation(CultureInfo.CurrentCulture).Text; } catch { try { reason = f.Reason.ToString(); } catch { } }
@@ -192,9 +190,8 @@ namespace SccmTool.Core
                                         .Select(e => e.Name.LocalName + "=" + e.Value.Trim()));
                             }
                             catch { }
-                        string file = SaveDiagnostic(stage, bodyXml, raw);
-                        throw new AdwsException("ADWS hatası (" + stage + "): " + reason + (detail.Length > 0 ? " [" + detail + "]" : "") +
-                                                (file != null ? " — istek/yanıt: " + file : ""));
+                        // İstek / yanıt XML'i diske YAZILMAZ (DN, LDAP süzgeci ve hata ayrıntısı içerir); yalnız özet mesaj döner.
+                        throw new AdwsException("ADWS hatası (" + stage + "): " + reason + (detail.Length > 0 ? " [" + detail + "]" : ""));
                     }
                     // Gövde okuyucusu zarfın İÇİNDEdir (sonrasında </s:Body></s:Envelope> var): XElement.Load dosya sonu bekler ve
                     // "XmlReader state should be EndOfFile" hatası verir. Yalnız gövdedeki ilk elemanı okuyan ReadElement kullanılır.
@@ -213,19 +210,6 @@ namespace SccmTool.Core
                 sub.MoveToContent();
                 return XElement.Load(sub);
             }
-        }
-
-        /// <summary>Hata anında istek gövdesi + ADWS hata yanıtı veri klasörüne yazılır (kimlik bilgisi içermez).</summary>
-        private static string SaveDiagnostic(string stage, string request, string response)
-        {
-            try
-            {
-                Directory.CreateDirectory(DataDir.Path);
-                var p = Path.Combine(DataDir.Path, "AdwsHata_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture) + ".xml");
-                File.WriteAllText(p, "<!-- ADWS " + stage + " istegi (govde) -->\r\n" + request + "\r\n\r\n<!-- ADWS yaniti -->\r\n" + response + "\r\n", new System.Text.UTF8Encoding(true));
-                return p;
-            }
-            catch { return null; }
         }
 
         private static string ReadContext(XElement body)

@@ -215,6 +215,14 @@
     <Compile Include="Screens\Scripts.cs" />
     <Compile Include="Screens\TaskSequence.cs" />
     <Compile Include="Screens\Updates.cs" />
+    <Compile Include="Screens\SoftwareUpdates.cs" />
+    <Page Include="Views\SoftwareUpdatesView.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Compile Include="Views\SoftwareUpdatesView.xaml.cs">
+      <DependentUpon>SoftwareUpdatesView.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Screens\SoftwareCenter.cs" />
   </ItemGroup>
   <ItemGroup>
@@ -297,6 +305,9 @@
     </Compile>
     <Compile Include="..\SccmTool.Core\SmsProvider\DistributionPoints.cs">
       <Link>Core\SmsProvider\DistributionPoints.cs</Link>
+    </Compile>
+    <Compile Include="..\SccmTool.Core\SmsProvider\SoftwareUpdates.cs">
+      <Link>Core\SmsProvider\SoftwareUpdates.cs</Link>
     </Compile>
     <Compile Include="..\SccmTool.Core\SmsProvider\SugDeploy.cs">
       <Link>Core\SmsProvider\SugDeploy.cs</Link>
