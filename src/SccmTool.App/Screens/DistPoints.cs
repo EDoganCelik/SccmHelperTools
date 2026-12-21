@@ -758,18 +758,27 @@ namespace SccmTool.App
         public ICommand ResumeRedistCommand { get; private set; }
         public ICommand DiscardRedistCommand { get; private set; }
 
+        private RedistRunState _left;   // önceki çalışmadan kalan (bitmeden uygulama kapanmış) döngü
+        private RedistRunState _run;    // şu an çalışan döngünün durumu (iş parçacığı günceller ve dosyaya yazar)
+
         /// <summary>Önceki çalışmadan kalan (bitmeden uygulama kapanmış) redist döngüsü.</summary>
-        public bool HasInterruptedRedist { get { return !RedistRunning && D.RedistRun != null && D.RedistRun.Done < D.RedistRun.Total; } }
+        public bool HasInterruptedRedist { get { return !RedistRunning && _left != null && _left.Done < _left.Total; } }
 
         public string InterruptedRedistText
         {
             get
             {
-                var r = D.RedistRun;
+                var r = _left;
                 if (r == null) return "";
-                return "Yarım kalan redist döngüsü: " + r.Done + "/" + r.Total + " döngü tamamlanmış (başlangıç " + r.Started +
-                       (string.IsNullOrEmpty(r.LastCycle) ? "" : ", son döngü " + r.LastCycle) + ") · paketler: " + r.Packages +
-                       ". Uygulama döngü bitmeden kapanmış.";
+                string where;
+                var next = r.NextRunTime;
+                if (r.Cycle > 0) where = "döngü " + r.Cycle + " çalışırken kesildi (" + r.PkgDone + " paket işlenmişti; devamda kalan paketlerden sürer)";
+                else if (next.HasValue) where = "sonraki döngü " + next.Value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) +
+                                                (next.Value > DateTime.Now ? " (devamda bu saat beklenir)" : " (saati geçti; devamda hemen çalışır)");
+                else where = "sonraki döngü hemen çalışır";
+                return "Yarım kalan redist döngüsü: " + r.Done + "/" + r.Total + " döngü tamamlanmış · " + where +
+                       " · başlangıç " + r.Started + (string.IsNullOrEmpty(r.LastCycle) ? "" : ", son biten döngü " + r.LastCycle) +
+                       " · paketler: " + r.Packages + ". Uygulama döngü bitmeden kapanmış.";
             }
         }
 
@@ -777,7 +786,7 @@ namespace SccmTool.App
         {
             ResumeRedistCommand = new RelayCommand(() =>
             {
-                var r = D.RedistRun;
+                var r = _left;
                 if (r == null) return;
                 var pkgs = DpRedistService.ParsePackages(r.Packages);
                 if (pkgs.Count == 0 || pkgs.Any(x => !DpMonitorService.IsPackageId(x))) { Ui.Warn("Kayıtlı paket listesi geçersiz; döngü yeniden başlatılamaz."); return; }
@@ -786,16 +795,27 @@ namespace SccmTool.App
             DiscardRedistCommand = new RelayCommand(() =>
             {
                 DpLog.Write(DpRedistService.LogArea, "Yarım kalan döngü kullanıcı tarafından yok sayıldı: " + InterruptedRedistText);
-                D.RedistRun = null;
-                H.SaveSettings();
+                _left = null;
+                RedistStateStore.Clear();
                 RaiseRedistResume();
             }, () => HasInterruptedRedist);
-            var left = D.RedistRun;
-            if (left != null && left.Done < left.Total)
+
+            _left = RedistStateStore.Load();
+            if (D.RedistRun != null)
+            {
+                // eski sürüm durumu ayar dosyasında tutuyordu: bir kez ayrı dosyaya taşınır
+                if (_left == null) { _left = D.RedistRun; try { RedistStateStore.Save(_left); } catch { } }
+                D.RedistRun = null;
+                H.SaveSettings();
+            }
+            if (_left != null && (_left.Total < 1 || _left.Done >= _left.Total || string.IsNullOrWhiteSpace(_left.Packages))) { _left = null; RedistStateStore.Clear(); }
+            if (_left != null)
             {
                 // kanıt olarak günlüğe: döngü bitmeden süreç sonlanmış (çökme / dışarıdan kapatma / oturum kapanışı)
-                DpLog.Write(DpRedistService.LogArea, "UYARI: önceki redist döngüsü bitmeden uygulama kapanmış (PID " + left.Pid + ", " + left.Done + "/" + left.Total +
-                                                     " döngü, son döngü " + (left.LastCycle ?? "-") + "). 'Kaldığı yerden devam' ile sürdürülebilir.");
+                DpLog.Write(DpRedistService.LogArea, "UYARI: önceki redist döngüsü bitmeden uygulama kapanmış (PID " + _left.Pid + ", " + _left.Done + "/" + _left.Total +
+                                                     " döngü, son biten döngü " + (string.IsNullOrEmpty(_left.LastCycle) ? "-" : _left.LastCycle) +
+                                                     (_left.NextRunTime.HasValue ? ", planlanan sonraki " + _left.NextRunTime.Value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) : "") +
+                                                     "). 'Kaldığı yerden devam' ile sürdürülebilir.");
                 RedistState = "Yarım kalan döngü var — Redist sekmesinde 'Kaldığı yerden devam'.";
             }
         }
@@ -809,7 +829,10 @@ namespace SccmTool.App
 
         /// <summary>
         /// Redist döngüsü. Bir döngüdeki geçici hata (SMS Provider'a o an ulaşılamaması, ağ kesintisi) döngüyü BİTİRMEZ: günlüğe yazılır,
-        /// sonraki döngüde yeniden denenir. Durum her döngüden sonra ayarlara yazılır; uygulama beklenmedik kapanırsa kaldığı yerden sürdürülebilir.
+        /// sonraki döngüde yeniden denenir.
+        /// Durum (tamamlanan döngü, çalışan döngüde işlenen paket, sonraki döngünün planlanan saati) İŞ PARÇACIĞINDAN doğrudan ayrı bir dosyaya
+        /// yazılır; arayüz donsa ya da uygulama çökse de kaybolmaz. "Kaldığı yerden devam" bu kayda göre sürer: bekleme sırasında kesildiyse
+        /// planlanan saati bekler (saati geçtiyse hemen çalışır), döngü ortasında kesildiyse o döngüyü kalan paketlerden tamamlar.
         /// </summary>
         private void RunRedist(List<string> pkgs, int sleep, int total, int alreadyDone, RedistRunState resume)
         {
@@ -817,10 +840,25 @@ namespace SccmTool.App
             if (site == null) return;
             int remaining = total - alreadyDone;
             if (remaining < 1) return;
+
+            // kaldığı yerden: bekleme mi, yarım döngü mü?
+            DateTime? waitUntil = null;
+            int skipPkgs = 0;
+            if (resume != null)
+            {
+                if (resume.Cycle == alreadyDone + 1 && resume.PkgDone > 0 && resume.PkgDone < pkgs.Count) skipPkgs = resume.PkgDone;
+                else if (resume.Cycle == 0 && resume.NextRunTime.HasValue && resume.NextRunTime.Value > DateTime.Now) waitUntil = resume.NextRunTime.Value;
+            }
+            string resumeNote = resume == null ? "" :
+                skipPkgs > 0 ? "\nDöngü " + (alreadyDone + 1) + " yarım kalmıştı: ilk " + skipPkgs + " paket atlanır, kalanlardan sürer." :
+                waitUntil.HasValue ? "\nSonraki döngü kayıtlı saatte çalışır: " + waitUntil.Value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) + "." :
+                "\nSonraki döngü hemen çalışır" + (resume.NextRunTime.HasValue ? " (planlanan saat " + resume.NextRunTime.Value.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture) + " geçmiş)" : "") + ".";
+            double waitMin = waitUntil.HasValue ? (waitUntil.Value - DateTime.Now).TotalMinutes : 0;
+
             var c = ConfirmDialog.Show(resume != null ? "DP redist döngüsü (kaldığı yerden)" : "DP redist döngüsü",
                 pkgs.Count + " paket · " + remaining + " döngü" + (alreadyDone > 0 ? " (" + alreadyDone + "/" + total + " tamamlanmıştı)" : "") + " · " + sleep + " dk arayla", pkgs, "paket",
                 "Her döngüde bu paketlerin 'Yükleme başarısız' durumundaki DP'leri yeniden dağıtılır (RefreshNow).\nToplam süre en fazla ~" +
-                FormatDuration(TimeSpan.FromMinutes((double)sleep * (remaining - 1))) + ". Döngü bu ekran açık kalmasa da uygulama açık olduğu sürece çalışır; 'Durdur' ile kesilir.",
+                FormatDuration(TimeSpan.FromMinutes(waitMin + (double)sleep * (remaining - 1))) + ". Döngü bu ekran açık kalmasa da uygulama açık olduğu sürece çalışır; 'Durdur' ile kesilir." + resumeNote,
                 "Hatalı DP'lere paket içeriği yeniden gönderilir (ağ trafiği oluşur).");
             if (c == null) return;
             bool dry = c.DryRun;
@@ -828,10 +866,14 @@ namespace SccmTool.App
             {
                 Packages = string.Join(",", pkgs), Total = total, Done = alreadyDone, SleepMin = sleep, DryRun = dry,
                 Started = resume != null ? resume.Started : DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture),
-                LastCycle = resume != null ? resume.LastCycle : "", Pid = System.Diagnostics.Process.GetCurrentProcess().Id
+                LastCycle = resume != null ? resume.LastCycle : "", Pid = System.Diagnostics.Process.GetCurrentProcess().Id,
+                NextRun = waitUntil.HasValue ? RedistRunState.FormatTime(waitUntil.Value) : "", Cycle = 0, PkgDone = 0
             };
-            D.RedistRun = state;
-            H.SaveSettings();
+            _run = state;
+            _left = null;
+            try { RedistStateStore.Save(state); }
+            catch (Exception ex) { WriteRedistLine("UYARI: redist durumu kaydedilemedi (kaldığı yerden devam çalışmayabilir): " + ErrorText.Innermost(ex), false, dry); }
+            if (D.RedistRun != null) { D.RedistRun = null; H.SaveSettings(); }
             RaiseRedistResume();
             DpLog.Write(DpRedistService.LogArea, "===== Redist " + (resume != null ? "kaldığı yerden sürdü (" + alreadyDone + "/" + total + ")" : "başladı") + (dry ? " [DRY-RUN]" : "") + ": " +
                                                  state.Packages + " · " + remaining + " döngü · " + sleep + " dk · " + Environment.UserName + " =====");
@@ -840,33 +882,62 @@ namespace SccmTool.App
             _redistJob = H.Jobs.StartSingle("DP redist döngüsü (" + pkgs.Count + " paket)", Module, ct =>
             {
                 int sum = 0;
+                // durum dosyası iş parçacığından yazılır (arayüze bağlı değil); yazılamazsa döngü sürer, günlüğe not düşülür
+                bool persistWarned = false;
+                Action persist = () =>
+                {
+                    try { RedistStateStore.Save(state); }
+                    catch (Exception ex)
+                    {
+                        if (!persistWarned) { persistWarned = true; WriteRedistLine("UYARI: redist durumu kaydedilemedi: " + ErrorText.Innermost(ex), false, dry); }
+                    }
+                };
                 // günlükte paket adı: "Ad (ID)"; ad okunamazsa ID (okunamaması döngüyü durdurmaz)
                 var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 try { names = PackageNames.Resolve(site, pkgs); } catch { }
                 Func<string, string> L = id => PackageNames.Label(names, id);
                 WriteRedistLine("Paketler: " + string.Join(", ", pkgs.Select(L)), true, dry);
+
+                if (waitUntil.HasValue && waitUntil.Value > DateTime.Now)
+                {
+                    var wu = waitUntil.Value;
+                    WriteRedistLine("Kaldığı yerden: döngü " + (alreadyDone + 1) + "/" + total + " kayıtlı saatte çalışacak: " + wu.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture), true, dry);
+                    H.Sink.Post(() => RedistState = "Döngü " + alreadyDone + "/" + total + " bitmişti · sonraki (kayıtlı): " + wu.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture));
+                    var span = wu - DateTime.Now;
+                    if (span > TimeSpan.Zero && ct.WaitHandle.WaitOne(span)) ct.ThrowIfCancellationRequested();
+                }
+
                 for (int i = alreadyDone + 1; i <= total; i++)
                 {
                     ct.ThrowIfCancellationRequested();
                     int cycle = i;
+                    int skip = i == alreadyDone + 1 ? skipPkgs : 0;
+                    state.Cycle = i; state.PkgDone = skip; state.NextRun = "";
+                    persist();
                     H.Sink.Post(() => RedistState = "Döngü " + cycle + "/" + total + " çalışıyor...");
-                    WriteRedistLine("==== Döngü " + i + "/" + total + " ====", true, dry);
+                    WriteRedistLine("==== Döngü " + i + "/" + total + (skip > 0 ? " (kaldığı yerden: ilk " + skip + " paket bu döngüde işlenmişti)" : "") + " ====", true, dry);
                     try
                     {
                         var scope = site.Scope();   // bağlantı hatası bu döngüyü atlatır, döngüyü bitirmez
-                        foreach (var p in pkgs)
+                        for (int k = skip; k < pkgs.Count; k++)
                         {
                             ct.ThrowIfCancellationRequested();
+                            var p = pkgs[k];
                             try
                             {
                                 var failed = DpRedistService.FailedDps(site, p, scope);
-                                if (failed.Count == 0) { WriteRedistLine(L(p) + " · redist edilecek DP yok", true, dry); continue; }
-                                var r = DpRedistService.Redistribute(site, p, failed, dry, (line, ok) => WriteRedistLine(line, ok, dry), ct, scope, L(p));
-                                sum += r.Redistributed;
-                                WriteRedistLine(L(p) + " · " + r.Redistributed + " DP yeniden dağıtıldı" + (dry ? " [DRY-RUN]" : "") + (r.Errors > 0 ? ", " + r.Errors + " hata" : ""), r.Errors == 0, dry);
+                                if (failed.Count == 0) WriteRedistLine(L(p) + " · redist edilecek DP yok", true, dry);
+                                else
+                                {
+                                    var r = DpRedistService.Redistribute(site, p, failed, dry, (line, ok) => WriteRedistLine(line, ok, dry), ct, scope, L(p));
+                                    sum += r.Redistributed;
+                                    WriteRedistLine(L(p) + " · " + r.Redistributed + " DP yeniden dağıtıldı" + (dry ? " [DRY-RUN]" : "") + (r.Errors > 0 ? ", " + r.Errors + " hata" : ""), r.Errors == 0, dry);
+                                }
                             }
                             catch (OperationCanceledException) { throw; }
                             catch (Exception ex) { WriteRedistLine(L(p) + " · okunamadı: " + ErrorText.Innermost(ex), false, dry); }
+                            state.PkgDone = k + 1;
+                            persist();
                         }
                     }
                     catch (OperationCanceledException) { throw; }
@@ -874,16 +945,12 @@ namespace SccmTool.App
                     {
                         WriteRedistLine("Döngü " + i + "/" + total + " yapılamadı (sonraki döngüde yeniden denenecek): " + ErrorText.Innermost(ex), false, dry);
                     }
-                    string stamp = DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
-                    H.Sink.Post(() =>
-                    {
-                        if (!ReferenceEquals(D.RedistRun, state)) return;
-                        state.Done = cycle;
-                        state.LastCycle = stamp;
-                        H.SaveSettings();
-                    });
-                    if (i == total) break;
+                    state.Done = i; state.Cycle = 0; state.PkgDone = 0;
+                    state.LastCycle = DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+                    if (i == total) { persist(); break; }
                     var next = DateTime.Now.AddMinutes(sleep);
+                    state.NextRun = RedistRunState.FormatTime(next);
+                    persist();
                     H.Sink.Post(() => RedistState = "Döngü " + cycle + "/" + total + " bitti · sonraki: " + next.ToString("HH:mm", CultureInfo.InvariantCulture));
                     if (ct.WaitHandle.WaitOne(TimeSpan.FromMinutes(sleep))) ct.ThrowIfCancellationRequested();
                 }
@@ -895,7 +962,7 @@ namespace SccmTool.App
                 DpLog.Write(DpRedistService.LogArea, "===== Redist bitti: " + end + " =====");
                 H.Log(Module, state.Packages, "DP redist döngüsü bitti", err != null ? OpState.Fail : cancelled ? OpState.Warn : OpState.Ok, end);
                 // normal bitiş (tamamlandı / durduruldu / hata): yarım kalan kayıt silinir
-                if (ReferenceEquals(D.RedistRun, state)) { D.RedistRun = null; H.SaveSettings(); }
+                if (ReferenceEquals(_run, state)) { _run = null; RedistStateStore.Clear(); }
                 OnPropertyChanged("RedistRunning");
                 RaiseRedistResume();
             });

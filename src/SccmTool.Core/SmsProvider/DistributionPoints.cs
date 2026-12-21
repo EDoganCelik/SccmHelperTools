@@ -26,7 +26,10 @@ namespace SccmTool.Core
         [DataMember(Order = 3)] public int RedistCount { get; set; }
         [DataMember(Order = 4)] public List<DpTask> Tasks { get; set; }
         [DataMember(Order = 5)] public string MonitorQuery { get; set; }
-        /// <summary>Çalışan redist döngüsünün durumu (her döngüden sonra yazılır, bitince silinir). Uygulama beklenmedik kapanırsa kalır: "kaldığı yerden devam".</summary>
+        /// <summary>
+        /// ESKİ yer: redist döngüsünün durumu artık ayrı dosyada (<see cref="RedistStateStore"/>). Eski ayar dosyasında kalmış bir kayıt
+        /// ilk açılışta oraya taşınır ve buradan silinir.
+        /// </summary>
         [DataMember(Order = 6)] public RedistRunState RedistRun { get; set; }
 
         public void Normalize()
@@ -52,6 +55,64 @@ namespace SccmTool.Core
         [DataMember(Order = 6)] public string Started { get; set; }
         [DataMember(Order = 7)] public string LastCycle { get; set; }
         [DataMember(Order = 8)] public int Pid { get; set; }
+        /// <summary>Bekleme sırasındaysa sonraki döngünün planlanan zamanı (yerel saat, yyyy-MM-ddTHH:mm:ss); döngü çalışırken boş.</summary>
+        [DataMember(Order = 9)] public string NextRun { get; set; }
+        /// <summary>Çalışmakta olan döngü (Done + 1); bekleme sırasında 0.</summary>
+        [DataMember(Order = 10)] public int Cycle { get; set; }
+        /// <summary>Çalışmakta olan döngüde işlenmiş paket sayısı (paket listesindeki sıra ile).</summary>
+        [DataMember(Order = 11)] public int PkgDone { get; set; }
+
+        private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss";
+
+        public static string FormatTime(DateTime t) { return t.ToString(TimeFormat, CultureInfo.InvariantCulture); }
+
+        public DateTime? NextRunTime
+        {
+            get
+            {
+                DateTime t;
+                return DateTime.TryParseExact(NextRun ?? "", TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? t : (DateTime?)null;
+            }
+        }
+
+        public RedistRunState Clone() { return (RedistRunState)MemberwiseClone(); }
+    }
+
+    /// <summary>
+    /// Redist döngüsünün kalıcı durumu: Masaüstü\ServiceStatus\SccmTool_RedistDurum.json. Döngü İŞ PARÇACIĞINDAN doğrudan, her adımda
+    /// (döngü başı, her paket, döngü sonu, bekleme başlangıcı) yazılır; arayüz iş parçacığı donmuş olsa da ilerleme kaybolmaz.
+    /// Döngü normal biterse (tamamlandı / durduruldu / hata) silinir; dosya varsa uygulama döngü bitmeden kapanmıştır.
+    /// </summary>
+    public static class RedistStateStore
+    {
+        private static readonly object Gate = new object();
+
+        public static string FilePath { get { return Path.Combine(DataDir.Path, "SccmTool_RedistDurum.json"); } }
+
+        public static RedistRunState Load()
+        {
+            lock (Gate)
+            {
+                try { return File.Exists(FilePath) ? JsonStore.Read<RedistRunState>(FilePath) : null; }
+                catch { return null; }
+            }
+        }
+
+        /// <summary>Anlık kopya yazılır (çağıran nesneyi değiştirmeye devam edebilir).</summary>
+        public static void Save(RedistRunState s)
+        {
+            if (s == null) return;
+            var copy = s.Clone();
+            lock (Gate) JsonStore.Write(FilePath, copy);
+        }
+
+        public static void Clear()
+        {
+            lock (Gate)
+            {
+                try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { }
+            }
+        }
     }
 
     /// <summary>Hedef: DP grubu (Id = GroupID) ya da tek DP (Id = NALPath).</summary>
