@@ -26,6 +26,8 @@ namespace SccmTool.Core
         [DataMember(Order = 3)] public int RedistCount { get; set; }
         [DataMember(Order = 4)] public List<DpTask> Tasks { get; set; }
         [DataMember(Order = 5)] public string MonitorQuery { get; set; }
+        /// <summary>Çalışan redist döngüsünün durumu (her döngüden sonra yazılır, bitince silinir). Uygulama beklenmedik kapanırsa kalır: "kaldığı yerden devam".</summary>
+        [DataMember(Order = 6)] public RedistRunState RedistRun { get; set; }
 
         public void Normalize()
         {
@@ -37,6 +39,19 @@ namespace SccmTool.Core
             foreach (var t in Tasks) t.Normalize();
             if (MonitorQuery == null) MonitorQuery = "";
         }
+    }
+
+    [DataContract]
+    public sealed class RedistRunState
+    {
+        [DataMember(Order = 1)] public string Packages { get; set; }
+        [DataMember(Order = 2)] public int Total { get; set; }
+        [DataMember(Order = 3)] public int Done { get; set; }
+        [DataMember(Order = 4)] public int SleepMin { get; set; }
+        [DataMember(Order = 5)] public bool DryRun { get; set; }
+        [DataMember(Order = 6)] public string Started { get; set; }
+        [DataMember(Order = 7)] public string LastCycle { get; set; }
+        [DataMember(Order = 8)] public int Pid { get; set; }
     }
 
     /// <summary>Hedef: DP grubu (Id = GroupID) ya da tek DP (Id = NALPath).</summary>

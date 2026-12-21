@@ -231,6 +231,17 @@
                     <TextBlock Text="İşler ▴"/>
                 </Button>
                 <TextBlock DockPanel.Dock="Left" Text="{Binding JobsText}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,20,0"/>
+                <!-- hata şeridi: iletişim kutusu yerine; ayrıntı SccmTool_Hata günlüğünde -->
+                <Border DockPanel.Dock="Left" Background="{DynamicResource FailBg}" CornerRadius="4" Padding="8,1" Margin="0,0,14,0" MaxWidth="760"
+                        Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" ToolTip="{Binding ErrorFull}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="✕" Command="{Binding DismissErrorCommand}" Padding="6,0" Margin="6,0,0,0" ToolTip="Kapat (sayaç sıfırlanır)"/>
+                        <Button DockPanel.Dock="Right" Content="Günlüğü aç" Command="{Binding OpenErrorLogCommand}" Padding="6,0" Margin="8,0,0,0"
+                                ToolTip="Masaüstü\ServiceStatus\SccmTool_Hata_yyyyMM.log"/>
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding ErrorBadge}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="{Binding ErrorText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </Border>
                 <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" Foreground="{DynamicResource MutedFg}" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
         </Border>

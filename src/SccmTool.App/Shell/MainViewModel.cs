@@ -130,6 +130,7 @@ namespace SccmTool.App
             _dryRun = false;
             H.SiteChanged += (s, e) => { OnPropertyChanged("SiteText"); OnPropertyChanged("SiteConnected"); CommandManager.InvalidateRequerySuggested(); };
             H.AdChanged += (s, e) => { OnPropertyChanged("AdText"); if (!H.Ad.IsLoading) RefreshAdColumns(); };
+            InitErrors();
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _timer.Tick += (s, e) => { OnPropertyChanged("JobsText"); OnPropertyChanged("AdText"); };
             _timer.Start();
@@ -182,7 +183,7 @@ namespace SccmTool.App
             _selectedNav = NavItems.FirstOrDefault(n => ReferenceEquals(n.Screen, vm));
             OnPropertyChanged("CurrentScreen");
             OnPropertyChanged("SelectedNav");
-            try { vm.OnActivated(); } catch (Exception ex) { StatusText = "Ekran açılırken hata: " + ex.Message; }
+            try { vm.OnActivated(); } catch (Exception ex) { Ui.ErrorEx("Ekran açılırken hata (" + vm.Title + ")", ex); }
         }
 
         public bool NavCollapsed
@@ -203,6 +204,39 @@ namespace SccmTool.App
         public bool JobsOpen { get { return _jobsOpen; } set { SetProperty(ref _jobsOpen, value); } }
         public bool CardOpen { get { return _cardOpen; } set { SetProperty(ref _cardOpen, value); } }
         public string StatusText { get { return _status; } set { SetProperty(ref _status, value); } }
+
+        // ---------- hata şeridi (iletişim kutusu yerine; ayrıntı SccmTool_Hata günlüğünde) ----------
+
+        private string _errorText = "";
+        private string _errorFull = "";
+        private int _errorCount;
+        public bool HasError { get { return _errorText.Length > 0; } }
+        public string ErrorText { get { return _errorText; } }
+        public string ErrorFull { get { return _errorFull; } }
+        public string ErrorBadge { get { return _errorCount > 1 ? "⚠ " + _errorCount + " hata" : "⚠ Hata"; } }
+        public ICommand OpenErrorLogCommand { get; private set; }
+        public ICommand DismissErrorCommand { get; private set; }
+
+        /// <summary>Son hatayı şeritte gösterir (önceki silinmeden sayaç artar). Arayüz iş parçacığından çağrılır.</summary>
+        public void ShowError(string text)
+        {
+            _errorCount++;
+            string stamp = DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            _errorFull = stamp + "  " + (text ?? "") + (_errorCount > 1 ? "\n\n(Bu oturumda toplam " + _errorCount + " hata · tümü: SccmTool_Hata günlüğü)" : "");
+            _errorText = stamp + "  " + AppErrors.OneLine(text, 400);
+            foreach (var n in new[] { "HasError", "ErrorText", "ErrorFull", "ErrorBadge" }) OnPropertyChanged(n);
+        }
+
+        private void InitErrors()
+        {
+            OpenErrorLogCommand = new RelayCommand(() => Ui.OpenLocalFile(DiagLog.FileFor(DateTime.Now)));
+            DismissErrorCommand = new RelayCommand(() =>
+            {
+                _errorText = ""; _errorFull = ""; _errorCount = 0;
+                foreach (var n in new[] { "HasError", "ErrorText", "ErrorFull", "ErrorBadge" }) OnPropertyChanged(n);
+            });
+            foreach (var t in AppErrors.TakePending()) ShowError(t);
+        }
 
         public string SiteText { get { return H.Connected ? "Site: " + H.Site.SiteCode + " ● bağlı (" + H.Site.Server + ")" : H.SiteStatus; } }
         public bool SiteConnected { get { return H.Connected; } }
@@ -325,7 +359,7 @@ namespace SccmTool.App
             var c = p as PaletteCommand ?? SelectedPaletteItem;
             PaletteOpen = false;
             if (c == null) return;
-            try { c.Execute(); } catch (Exception ex) { Ui.Error("Beklenmeyen hata: " + ex.Message); }
+            try { c.Execute(); } catch (Exception ex) { Ui.ErrorEx("Beklenmeyen hata", ex); }
         }
     }
 

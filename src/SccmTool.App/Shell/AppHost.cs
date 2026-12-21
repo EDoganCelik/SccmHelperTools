@@ -162,7 +162,7 @@ namespace SccmTool.App
                 var st = !res.AnyOk ? OpState.Fail : res.Errors.Count > 0 ? OpState.Warn : OpState.Ok;
                 Log("AD Verisi", "-", "AD verisi yukleme", st, msg);
                 if (res.Errors.Count > 0 || res.FatalError.Length > 0)
-                    Ui.Warn("Bazı OU'lar alınamadı (önceki verileri korundu):\n\n" + string.Join("\n\n", res.Errors) + (res.FatalError.Length > 0 ? "\n\n" + res.FatalError : ""), "AD Verisi");
+                    Ui.Error("Bazı OU'lar alınamadı (önceki verileri korundu): " + string.Join(" · ", res.Errors) + (res.FatalError.Length > 0 ? " · " + res.FatalError : ""), "AD Verisi");
             });
             RaiseAd();
         }

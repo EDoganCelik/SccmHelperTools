@@ -40,6 +40,18 @@ namespace SccmTool.App
             Data.PreviewKeyDown += OnKeyDown;
             Data.PreviewMouseRightButtonDown += OnRightDown;
             Data.ContextMenuOpening += OnMenuOpening;
+            // Model (ResultView) ekrandan uzun yaşar: kontrol ekrandan kalkınca model olayından ayrılmazsa her ekran geçişinde
+            // bir tablo kontrolü bellekte kalır. Abonelik yalnız kontrol yüklüyken tutulur.
+            Loaded += (s, e) => { Hook(View); OnModelSelectionChanged(this, EventArgs.Empty); };   // ayrıyken model seçimi boşaldıysa grid de bırakır
+            Unloaded += (s, e) => Hook(null);
+        }
+
+        private void Hook(ResultView v)
+        {
+            if (ReferenceEquals(_hooked, v)) return;
+            if (_hooked != null) _hooked.SelectionChanged -= OnModelSelectionChanged;
+            _hooked = v;
+            if (v != null) v.SelectionChanged += OnModelSelectionChanged;
         }
 
         private ResultView _hooked;
@@ -57,9 +69,7 @@ namespace SccmTool.App
         private void OnViewChanged()
         {
             var v = View;
-            if (_hooked != null) _hooked.SelectionChanged -= OnModelSelectionChanged;
-            _hooked = v;
-            if (v != null) v.SelectionChanged += OnModelSelectionChanged;
+            Hook(IsLoaded ? v : null);   // yüklenmemişse Loaded'da bağlanır
             Root.DataContext = v;
             Data.Columns.Clear();
             Data.ItemsSource = null;
@@ -231,7 +241,7 @@ namespace SccmTool.App
                 var a = m.Execute;
                 mi.Click += (s, e) =>
                 {
-                    try { a(); } catch (Exception ex) { Ui.Error("Beklenmeyen hata: " + ex.Message); }
+                    try { a(); } catch (Exception ex) { Ui.ErrorEx("Beklenmeyen hata", ex); }
                 };
             }
             else mi.IsEnabled = false;

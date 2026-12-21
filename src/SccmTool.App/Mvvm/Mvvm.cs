@@ -52,7 +52,7 @@ namespace SccmTool.App
         public void Execute(object parameter)
         {
             try { _exec(parameter); }
-            catch (Exception ex) { Ui.Error("Beklenmeyen hata: " + ex.Message); }
+            catch (Exception ex) { Ui.ErrorEx("Beklenmeyen hata", ex); }
         }
     }
 
@@ -78,7 +78,7 @@ namespace SccmTool.App
             _running = true;
             CommandManager.InvalidateRequerySuggested();
             try { await _exec(); }
-            catch (Exception ex) { Ui.Error("Beklenmeyen hata: " + ex.Message); }
+            catch (Exception ex) { Ui.ErrorEx("Beklenmeyen hata", ex); }
             finally { _running = false; CommandManager.InvalidateRequerySuggested(); }
         }
     }
@@ -115,10 +115,8 @@ namespace SccmTool.App
                 try { a(); }
                 catch (Exception ex)
                 {
-                    // Önceden yalnız Debug çıktısına gidiyordu (kullanıcı hiçbir şey görmüyordu)
-                    DiagLog.Write("Arayüz güncellemesi sırasında hata", ex);
-                    var host = AppHost.Current;
-                    if (host != null) host.Status("Beklenmeyen hata (ayrıntı: SccmTool_Hata günlüğü): " + ex.Message);
+                    // günlük + uygulama içi hata şeridi (iletişim kutusu yok)
+                    AppErrors.Report("Arayüz güncellemesi sırasında hata: " + ex.Message, ex);
                 }
             }
             var h = Flushed;

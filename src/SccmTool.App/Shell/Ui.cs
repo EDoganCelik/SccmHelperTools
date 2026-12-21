@@ -10,6 +10,128 @@ using SccmTool.Core;
 
 namespace SccmTool.App
 {
+    /// <summary>
+    /// Uygulama içi hata bildirimi: iletişim kutusu açılmaz. Her hata SccmTool_Hata_yyyyMM.log'a (ayrıntılı) ve
+    /// SccmTool_Yasam_yyyyMM.log'a (tek satır) yazılır; ana penceredeki hata şeridinde gösterilir. Herhangi bir iş parçacığından çağrılabilir.
+    /// </summary>
+    public static class AppErrors
+    {
+        private static readonly object Gate = new object();
+        private static readonly List<string> Pending = new List<string>();
+
+        // Aynı hata her çizimde / her zamanlayıcı turunda tekrarlarsa günlük dosyası şişmesin, arayüz boğulmasın:
+        // aynı metin 60 sn içinde yalnız sayılır; tüm hatalar için dakikada en fazla 20 kayıt.
+        private const int RepeatSeconds = 60;
+        private const int MaxPerMinute = 20;
+        private sealed class Seen { public DateTime Last; public DateTime LastShown; public int Repeats; }
+        private static readonly Dictionary<string, Seen> Recent = new Dictionary<string, Seen>(StringComparer.Ordinal);
+        private static DateTime _windowStart = DateTime.MinValue;
+        private static int _windowCount;
+        private static int _dropped;
+
+        // Hata bildirilirken yeni bir hata oluşursa (ör. şerit güncellenirken) iç içe çağrı zinciri kurulmasın.
+        [ThreadStatic] private static bool _inReport;
+
+        /// <param name="diag">false: ayrıntı (yığın izi) zaten başka yerde SccmTool_Hata günlüğüne yazıldı.</param>
+        public static void Report(string text, Exception ex, bool diag = true)
+        {
+            if (_inReport) return;
+            _inReport = true;
+            try { ReportCore(text, ex, diag); }
+            catch { }
+            finally { _inReport = false; }
+        }
+
+        private static void ReportCore(string text, Exception ex, bool diag)
+        {
+            string t = (text ?? "").Trim();
+            int repeats, dropped;
+            bool showOnly;
+            bool admit = Admit(t, out repeats, out dropped, out showOnly);
+            if (dropped > 0)
+            {
+                string d = "Önceki dakikada " + dropped + " hata daha oluştu; günlük şişmesin diye ayrı ayrı yazılmadı.";
+                DiagLog.Write(d, "(sınır: dakikada " + MaxPerMinute + " kayıt)");
+                AppLife.Write(d);
+            }
+            if (!admit && !showOnly) return;
+            if (admit)
+            {
+                if (repeats > 0) t += " (bu hata son kayıttan beri " + repeats + " kez daha tekrarlandı)";
+                if (diag) DiagLog.Write("Hata: " + t, ex != null ? ex.ToString() : "(ayrıntı yok)");
+                AppLife.Write("Hata: " + OneLine(t, 300));
+            }
+            else t += " (tekrar · günlükte ilk kaydı var)";   // kullanıcı aynı işlemi yeniden denediğinde şerit yine güncellenir
+            var app = Application.Current;
+            Action show = () =>
+            {
+                var h = AppHost.Current;
+                if (h != null && h.Main != null) h.Main.ShowError(t);
+                else lock (Gate) Pending.Add(t);   // ana pencere henüz yok (açılış): pencere kurulunca gösterilir
+            };
+            try
+            {
+                if (app == null) { lock (Gate) Pending.Add(t); }
+                else if (app.Dispatcher.CheckAccess()) show();
+                else app.Dispatcher.BeginInvoke(show);
+            }
+            catch { }
+        }
+
+        private static bool Admit(string t, out int repeats, out int dropped, out bool showOnly)
+        {
+            repeats = 0; dropped = 0; showOnly = false;
+            var now = DateTime.Now;
+            string key = t.Length > 300 ? t.Substring(0, 300) : t;
+            lock (Gate)
+            {
+                if ((now - _windowStart).TotalSeconds >= 60)
+                {
+                    dropped = _dropped; _dropped = 0;
+                    _windowStart = now; _windowCount = 0;
+                    if (Recent.Count > 200)
+                        foreach (var k in Recent.Where(kv => (now - kv.Value.Last).TotalSeconds >= RepeatSeconds).Select(kv => kv.Key).ToList()) Recent.Remove(k);
+                }
+                Seen s;
+                if (Recent.TryGetValue(key, out s) && (now - s.Last).TotalSeconds < RepeatSeconds)
+                {
+                    s.Repeats++;
+                    if ((now - s.LastShown).TotalSeconds >= 2) { s.LastShown = now; showOnly = true; }   // şerit en çok 2 sn'de bir
+                    return false;
+                }
+                if (_windowCount >= MaxPerMinute) { _dropped++; return false; }
+                _windowCount++;
+                repeats = s != null ? s.Repeats : 0;
+                Recent[key] = new Seen { Last = now, LastShown = now };
+                return true;
+            }
+        }
+
+        /// <summary>WPF çizim (render) iş parçacığı hatası: ekran kilidi / uzak masaüstü / sürücü sonrası görülür, pencere donuk kalır.</summary>
+        public static bool IsRenderFailure(Exception ex)
+        {
+            for (var e = ex; e != null; e = e.InnerException)
+            {
+                if (e.HResult == unchecked((int)0x88980406)) return true;   // UCEERR_RENDERTHREADFAILURE
+                string m = e.Message ?? "";
+                if (m.IndexOf("UCEERR_RENDERTHREADFAILURE", StringComparison.OrdinalIgnoreCase) >= 0 || m.IndexOf("0x88980406", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Ana pencere kurulmadan önce gelen hatalar.</summary>
+        public static List<string> TakePending()
+        {
+            lock (Gate) { var l = Pending.ToList(); Pending.Clear(); return l; }
+        }
+
+        public static string OneLine(string s, int max)
+        {
+            string x = (s ?? "").Replace("\r\n", " · ").Replace('\n', ' ').Replace('\r', ' ');
+            return x.Length > max ? x.Substring(0, max) + "…" : x;
+        }
+    }
+
     /// <summary>Mesaj kutuları, dosya diyalogları ve küçük pencereler (tek yerde).</summary>
     public static class Ui
     {
@@ -24,15 +146,46 @@ namespace SccmTool.App
             }
         }
 
+        // ---------- iç içe modal pencere sınırı ----------
+
+        private static int _modalDepth;
+        private const int MaxModalDepth = 3;
+
+        /// <summary>
+        /// Her modal pencere (MessageBox, ShowDialog) aynı yığın üzerinde yeni bir mesaj döngüsü açar; zamanlayıcılar ve kuyruktaki
+        /// işler bu döngünün İÇİNDE çalışmaya devam eder. Kullanıcı eylemi dışında açılan pencereler kimse kapatmazsa iç içe birikip
+        /// yığını tüketir (0xC00000FD). Derinlik sınırı bunu yapısal olarak önler: sınırda pencere açılmaz, ileti durum çubuğuna ve
+        /// yaşam günlüğüne yazılır, işlem "vazgeç" sayılır. Olağan kullanımda en fazla 2 pencere iç içe açılır.
+        /// </summary>
+        internal static T Modal<T>(string what, Func<T> show, T declined)
+        {
+            if (_modalDepth >= MaxModalDepth)
+            {
+                string t = "Pencere açılmadı (iç içe " + _modalDepth + " pencere zaten açık): " + AppErrors.OneLine(what, 200);
+                try { AppLife.Write(t); var h = AppHost.Current; if (h != null) h.Status(t); } catch { }
+                return declined;
+            }
+            _modalDepth++;
+            try { return show(); }
+            finally { _modalDepth--; }
+        }
+
         private static MessageBoxResult Show(string msg, string title, MessageBoxButton b, MessageBoxImage i, MessageBoxResult def = MessageBoxResult.None)
         {
             var o = Owner;
-            return o != null ? MessageBox.Show(o, msg, title, b, i, def) : MessageBox.Show(msg, title, b, i, def);
+            return Modal(title + ": " + msg, () => o != null ? MessageBox.Show(o, msg, title, b, i, def) : MessageBox.Show(msg, title, b, i, def), MessageBoxResult.None);
         }
 
         public static void Info(string msg, string title = "Bilgi") { Show(msg, title, MessageBoxButton.OK, MessageBoxImage.Information); }
         public static void Warn(string msg, string title = "Uyarı") { Show(msg, title, MessageBoxButton.OK, MessageBoxImage.Warning); }
-        public static void Error(string msg, string title = "Hata") { Show(msg, title, MessageBoxButton.OK, MessageBoxImage.Error); }
+        /// <summary>
+        /// Hata iletisi AYRI PENCERE AÇMAZ: ana penceredeki kırmızı hata şeridinde gösterilir, Masaüstü\ServiceStatus altındaki
+        /// SccmTool_Hata günlüğüne ve yaşam günlüğüne yazılır.
+        /// </summary>
+        public static void Error(string msg, string title = "Hata") { AppErrors.Report(title == "Hata" ? msg : title + ": " + msg, null); }
+
+        /// <summary>Beklenmeyen hata: ayrıntı (yığın izi) günlüğe, kısa metin hata şeridine.</summary>
+        public static void ErrorEx(string context, Exception ex) { AppErrors.Report(context + ": " + (ex != null ? ex.Message : ""), ex); }
 
         /// <summary>Varsayılan düğme HAYIR.</summary>
         public static bool Confirm(string msg, string title = "Onay", bool warning = false)
@@ -49,7 +202,7 @@ namespace SccmTool.App
                 if (Directory.Exists(initialDir)) d.InitialDirectory = initialDir;
             }
             var o = Owner;
-            bool? r = o != null ? d.ShowDialog(o) : d.ShowDialog();
+            bool? r = Modal("Dosya kaydet", () => o != null ? d.ShowDialog(o) : d.ShowDialog(), (bool?)false);
             return r == true ? d.FileName : null;
         }
 
@@ -58,7 +211,7 @@ namespace SccmTool.App
             var d = new Microsoft.Win32.OpenFileDialog { Filter = filter, CheckFileExists = true };
             if (!string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir)) d.InitialDirectory = initialDir;
             var o = Owner;
-            bool? r = o != null ? d.ShowDialog(o) : d.ShowDialog();
+            bool? r = Modal("Dosya aç", () => o != null ? d.ShowDialog(o) : d.ShowDialog(), (bool?)false);
             return r == true ? d.FileName : null;
         }
 
@@ -110,7 +263,7 @@ namespace SccmTool.App
             Grid.SetRow(bar, 1);
             grid.Children.Add(bar);
             w.Content = grid;
-            w.ShowDialog();
+            Modal(title, () => w.ShowDialog(), (bool?)false);
         }
 
         public static string Prompt(string title, string label, string def = "")
@@ -131,7 +284,7 @@ namespace SccmTool.App
             sp.Children.Add(bar);
             w.Content = sp;
             w.Loaded += (s, e) => { tb.Focus(); tb.SelectAll(); };
-            return w.ShowDialog() == true ? result : null;
+            return Modal(title, () => w.ShowDialog(), (bool?)false) == true ? result : null;
         }
 
         public static Window NewWindow(string title, double width, double height)
@@ -252,7 +405,7 @@ namespace SccmTool.App
             root.Children.Add(bar);
             w.Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             w.Loaded += (s, e) => cancel.Focus();
-            w.ShowDialog();
+            Ui.Modal(op, () => w.ShowDialog(), (bool?)false);   // sınırda açılmazsa ok=false: işlem yapılmaz
             if (!ok) return null;
             return new ConfirmResult { DryRun = allowDryRun && rbDry.IsChecked == true };
         }

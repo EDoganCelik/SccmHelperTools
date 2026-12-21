@@ -317,6 +317,17 @@
                                 <Button Content="Durdur" Command="{Binding StopRedistCommand}" Margin="6,0,0,0"/>
                             </WrapPanel>
                             <TextBlock Text="{Binding RedistState}" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                            <Border Background="{DynamicResource WarnBg}" CornerRadius="4" Padding="8,6" Margin="0,8,0,0"
+                                    Visibility="{Binding HasInterruptedRedist, Converter={StaticResource BoolToVis}}">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Kaldığı yerden devam" Command="{Binding ResumeRedistCommand}" Margin="8,0,0,0"
+                                                ToolTip="Kalan döngüleri aynı paketler ve bekleme süresiyle sürdürür (onay + DRY-RUN)."/>
+                                        <Button Content="Yok say" Command="{Binding DiscardRedistCommand}" Margin="6,0,0,0"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding InterruptedRedistText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
                         </StackPanel>
                     </Border>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
