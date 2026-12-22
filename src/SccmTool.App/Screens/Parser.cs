@@ -36,7 +36,7 @@ namespace SccmTool.App
         {
             _parser = new UpdateOutputParser(H.S.ParserColumns);
             var cols = _parser.Columns.Select(c => new ColumnDef(c, c, c == "UpdateName" ? 300 : 130)).ToList();
-            cols.AddRange(ParserSchema.CheckColumns.Select(c => new ColumnDef(c, c, c.Contains("Servis") ? 170 : 120)));
+            cols.AddRange(ParserSchema.CheckColumns.Select(c => new ColumnDef(c, c == "IP" ? "IP Adresi" : c, c.Contains("Servis") ? 170 : 120)));
             cols.Add(new ColumnDef("Boundary_Groups", "Boundary Group(s)", 200));
             cols.Add(new ColumnDef("OS_Build", "Operating System Build", 150));
             cols.Add(new ColumnDef(ParserSchema.KolonUyumu, ParserSchema.KolonUyumu, 170));
@@ -269,7 +269,7 @@ namespace SccmTool.App
         {
             return new Dictionary<string, string>
             {
-                { "DNS_Durumu", ShortText.Dns(reach.DnsText) }, { "Online_mi", ShortText.Online(reach.OnlineText) },
+                { "DNS_Durumu", ShortText.Dns(reach.DnsText) }, { "Online_mi", ShortText.Online(reach.OnlineText) }, { "IP", reach.PingIp },
                 { "AD_Durumu", ad.Status }, { "AD_LastLogon", ad.LastLogon },
                 { "Calisan_Servisler", svc.Running }, { "Calismayan_Servisler", svc.NotRunning }, { "CcmExec_Durumu", svc.CcmExec },
                 { "SCCM_Kayit", sccmKayit.StartsWith("Sorgulanamadi:", StringComparison.Ordinal) ? "Sorgulanamadi" : sccmKayit }

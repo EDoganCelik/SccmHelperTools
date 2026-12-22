@@ -37,6 +37,12 @@ namespace SccmTool.Core
             }
         }
 
+        /// <summary>
+        /// "ping cihaz" komutunun göstereceği TEK adres: yanıt veren (kimliği doğrulanan) adres; yanıt yoksa DNS'in ilk adresi.
+        /// DNS birden fazla adres döndürse de yalnız biri verilir.
+        /// </summary>
+        public string PingIp { get { return Ip.Length > 0 ? Ip : Ips.Count > 0 ? Ips[0] : ""; } }
+
         public bool Verified { get { return Online && Identity == IdentityState.Verified; } }
     }
 

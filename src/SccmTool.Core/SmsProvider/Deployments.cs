@@ -38,6 +38,15 @@ namespace SccmTool.Core
         public string TypeText { get { return DeploymentMonitorService.FeatureText(FeatureType); } }
         public string IntentText { get { return Intent == 1 ? "Zorunlu" : Intent == 2 ? "İsteğe bağlı" : Intent == 3 ? "Simülasyon" : Intent.ToString(CultureInfo.InvariantCulture); } }
         public string Name { get { return SoftwareName + (ProgramName.Length > 0 && FeatureType == 2 ? " / " + ProgramName : ""); } }
+        /// <summary>Uygulama / güncelleme / baseline / ilke: AssignmentID ile; paket ve Task Sequence: Deployment (reklam) ID ile özetlenir.</summary>
+        public bool CanSummarize
+        {
+            get
+            {
+                return FeatureType == 2 || FeatureType == 7 ? DeploymentId.Length > 0
+                     : (FeatureType == 1 || FeatureType == 5 || FeatureType == 6 || FeatureType == 11) && AssignmentId != 0;
+            }
+        }
         public bool CanDrill { get { return FeatureType == 1 || FeatureType == 2 || FeatureType == 5 || FeatureType == 7; } }
         /// <summary>Başarı yüzdesi (hedeflenen = 0 ise boş).</summary>
         public string SuccessPct
@@ -50,6 +59,15 @@ namespace SccmTool.Core
         }
         /// <summary>ok | warn | fail (satır rengi).</summary>
         public string Kind { get { return Error > 0 ? "fail" : InProgress > 0 || Unknown > 0 ? "warn" : Success > 0 ? "ok" : ""; } }
+    }
+
+    public sealed class SummarizeResult
+    {
+        /// <summary>Yeniden özetlenen dağıtımların güncel satırları.</summary>
+        public List<DeploymentSummaryRow> Fresh = new List<DeploymentSummaryRow>();
+        /// <summary>İsteği gönderilmiş ama özeti süre içinde yenilenmemiş Deployment ID'ler.</summary>
+        public List<string> Waiting = new List<string>();
+        public Dictionary<string, string> Errors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Bir dağıtımda tek cihazın durumu (Monitoring > Deployment Status sekmeleri).</summary>
@@ -77,7 +95,7 @@ namespace SccmTool.Core
     }
 
     /// <summary>
-    /// Dağıtım izleme — SALT OKUR. Konsolun Monitoring > Deployments ekranının kullandığı SMS Provider sınıfları:
+    /// Dağıtım izleme — dağıtımlara dokunmaz (yalnız istenirse özet sayıları yeniden hesaplatılır). Konsolun Monitoring > Deployments ekranının kullandığı SMS Provider sınıfları:
     ///  özet: SMS_DeploymentSummary (FeatureType 1 Uygulama, 2 Paket/Program, 5 Güncelleme, 6 Baseline, 7 Task Sequence)
     ///  cihaz ayrıntısı: SMS_AppDeploymentAssetDetails (+ SMS_AppDeploymentErrorAssetDetails hata kodu),
     ///                   SMS_SUMDeploymentAssetDetails, SMS_ClassicDeploymentAssetDetails (yoksa SMS_ClientAdvertisementStatus).
@@ -138,33 +156,95 @@ namespace SccmTool.Core
             };
             uint n;
             if (uint.TryParse(q, NumberStyles.None, CultureInfo.InvariantCulture, out n)) where.Add("AssignmentID = " + n.ToString(CultureInfo.InvariantCulture));
-            var list = new List<DeploymentSummaryRow>();
-            foreach (var o in site.Query("SELECT * FROM SMS_DeploymentSummary WHERE " + string.Join(" OR ", where)))
+            return site.Query("SELECT * FROM SMS_DeploymentSummary WHERE " + string.Join(" OR ", where)).Consume().Select(MapSummary).ToList();
+        }
+
+        private static DeploymentSummaryRow MapSummary(ManagementObject o)
+        {
+            return new DeploymentSummaryRow
             {
-                list.Add(new DeploymentSummaryRow
-                {
-                    FeatureType = WmiExt.ToInt(o.Prop("FeatureType")),
-                    SoftwareName = FirstNonEmpty(o.Str("SoftwareName"), o.Str("ApplicationName"), o.Str("PackageID")),
-                    ProgramName = o.Str("ProgramName"),
-                    CollectionId = o.Str("CollectionID"),
-                    CollectionName = o.Str("CollectionName"),
-                    DeploymentId = o.Str("DeploymentID"),
-                    AssignmentId = (uint)(WmiExt.ToLong(o.Prop("AssignmentID")) ?? 0),
-                    PackageId = o.Str("PackageID"),
-                    CiId = (uint)(WmiExt.ToLong(o.Prop("CI_ID")) ?? 0),
-                    Intent = WmiExt.ToInt(o.Prop("DeploymentIntent")),
-                    Success = WmiExt.ToInt(o.Prop("NumberSuccess")),
-                    InProgress = WmiExt.ToInt(o.Prop("NumberInProgress")),
-                    Error = WmiExt.ToInt(o.Prop("NumberErrors")),
-                    Unknown = WmiExt.ToInt(o.Prop("NumberUnknown")),
-                    Other = WmiExt.ToInt(o.Prop("NumberOther")),
-                    Targeted = WmiExt.ToInt(o.Prop("NumberTargeted")),
-                    DeploymentTime = WmiDate.Parse(o.Prop("DeploymentTime")),
-                    Deadline = WmiDate.Parse(o.Prop("EnforcementDeadline")),
-                    SummarizationTime = WmiDate.Parse(o.Prop("SummarizationTime"))
-                });
+                FeatureType = WmiExt.ToInt(o.Prop("FeatureType")),
+                SoftwareName = FirstNonEmpty(o.Str("SoftwareName"), o.Str("ApplicationName"), o.Str("PackageID")),
+                ProgramName = o.Str("ProgramName"),
+                CollectionId = o.Str("CollectionID"),
+                CollectionName = o.Str("CollectionName"),
+                DeploymentId = o.Str("DeploymentID"),
+                AssignmentId = (uint)(WmiExt.ToLong(o.Prop("AssignmentID")) ?? 0),
+                PackageId = o.Str("PackageID"),
+                CiId = (uint)(WmiExt.ToLong(o.Prop("CI_ID")) ?? 0),
+                Intent = WmiExt.ToInt(o.Prop("DeploymentIntent")),
+                Success = WmiExt.ToInt(o.Prop("NumberSuccess")),
+                InProgress = WmiExt.ToInt(o.Prop("NumberInProgress")),
+                Error = WmiExt.ToInt(o.Prop("NumberErrors")),
+                Unknown = WmiExt.ToInt(o.Prop("NumberUnknown")),
+                Other = WmiExt.ToInt(o.Prop("NumberOther")),
+                Targeted = WmiExt.ToInt(o.Prop("NumberTargeted")),
+                DeploymentTime = WmiDate.Parse(o.Prop("DeploymentTime")),
+                Deadline = WmiDate.Parse(o.Prop("EnforcementDeadline")),
+                SummarizationTime = WmiDate.Parse(o.Prop("SummarizationTime"))
+            };
+        }
+
+        // ---------- özetlemeyi çalıştır (konsoldaki "Run Summarization") ----------
+
+        /// <summary>
+        /// SCCM'den bu dağıtımın özet sayılarını yeniden hesaplamasını ister: SMS_DeploymentSummary.UpdateDeployment(AssignmentID) ya da
+        /// paket / Task Sequence için UpdateClassicDeployment(OfferID). Dağıtımın ayarları ve istemciler DEĞİŞMEZ.
+        /// </summary>
+        public static void RequestSummarization(SmsSite site, ManagementScope scope, DeploymentSummaryRow d)
+        {
+            if (!d.CanSummarize) throw new NotSupportedException(d.TypeText + " dağıtımları için özetleme isteği desteklenmiyor.");
+            bool classic = d.FeatureType == 2 || d.FeatureType == 7;
+            string method = classic ? "UpdateClassicDeployment" : "UpdateDeployment";
+            var args = new Dictionary<string, object> { { classic ? "OfferID" : "AssignmentID", classic ? (object)d.DeploymentId : d.AssignmentId } };
+            using (var o = WmiConnector.InvokeClassMethod(scope, "SMS_DeploymentSummary", method, args))
+            {
+                var rv = o != null ? WmiExt.ToLong(o.Prop("ReturnValue")) : null;
+                if (rv.HasValue && rv.Value != 0) throw new InvalidOperationException(method + " ReturnValue=" + rv.Value.ToString(CultureInfo.InvariantCulture));
             }
+        }
+
+        /// <summary>Verilen Deployment ID'lerin güncel özetleri.</summary>
+        public static List<DeploymentSummaryRow> GetSummariesById(SmsSite site, ManagementScope scope, IList<string> deploymentIds)
+        {
+            var list = new List<DeploymentSummaryRow>();
+            foreach (var part in Wql.Chunk(deploymentIds, 40))
+                list.AddRange(site.Query(scope, "SELECT * FROM SMS_DeploymentSummary WHERE " + Wql.OrClause(part, "DeploymentID")).Consume().Select(MapSummary));
             return list;
+        }
+
+        /// <summary>
+        /// İstekleri gönderir, sonra özetleme zamanı (SummarizationTime) değişene kadar bekler. Süre dolarsa kalanlar Waiting'e yazılır:
+        /// istek kabul edilmiştir, SCCM hesaplamayı henüz bitirmemiştir.
+        /// </summary>
+        public static SummarizeResult Summarize(SmsSite site, IList<DeploymentSummaryRow> rows, TimeSpan maxWait, System.Threading.CancellationToken ct)
+        {
+            var res = new SummarizeResult();
+            var scope = site.Scope();
+            var before = new Dictionary<string, DateTime?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in GetSummariesById(site, scope, rows.Select(x => x.DeploymentId).ToList())) before[r.DeploymentId] = r.SummarizationTime;
+            foreach (var d in rows)
+            {
+                ct.ThrowIfCancellationRequested();
+                try { RequestSummarization(site, scope, d); res.Waiting.Add(d.DeploymentId); }
+                catch (Exception ex) { res.Errors[d.DeploymentId] = ErrorText.Innermost(ex); }
+            }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (res.Waiting.Count > 0 && sw.Elapsed < maxWait)
+            {
+                if (ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(5))) break;   // iptal: istekler gönderildi, yalnız bekleme biter
+                List<DeploymentSummaryRow> now;
+                try { now = GetSummariesById(site, scope, res.Waiting); } catch { continue; }
+                foreach (var n in now)
+                {
+                    DateTime? old;
+                    before.TryGetValue(n.DeploymentId, out old);
+                    if (!n.SummarizationTime.HasValue || n.SummarizationTime == old) continue;
+                    res.Fresh.Add(n);
+                    res.Waiting.RemoveAll(x => string.Equals(x, n.DeploymentId, StringComparison.OrdinalIgnoreCase));
+                }
+            }
+            return res;
         }
 
         /// <summary>WQL LIKE joker karakterleri (%, _, [) metin olarak aranır.</summary>

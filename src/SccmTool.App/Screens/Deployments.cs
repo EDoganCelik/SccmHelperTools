@@ -83,6 +83,7 @@ namespace SccmTool.App
             Func<bool> idle = () => !IsBusy && H.Connected;
             RefreshSummariesCommand = new RelayCommand(LoadSummaries, () => idle() && (_serverQuery ?? "").Trim().Length >= DeploymentMonitorService.MinQueryLength);
             LoadAssetsCommand = new RelayCommand(LoadAssets, () => idle() && _selSummary != null && _selSummary.CanDrill);
+            SummarizeCommand = new RelayCommand(Summarize, p => H.Connected && !Summarizing && Summaries.Count > 0);
             FindDeviceCommand = new RelayCommand(FindDevice, () => idle() && !string.IsNullOrWhiteSpace(_deviceQuery));
             AssetsToTargetsCommand = new RelayCommand(p => ToTargets(Picked(p)));
             AssetsToScCommand = new RelayCommand(p => { var h = Picked(p); if (h.Count > 0) H.Main.OpenSoftwareCenter(h, false); });
@@ -146,6 +147,8 @@ namespace SccmTool.App
             SelectedSummary = null;
             Summaries.Clear();
             Assets.Clear();
+            _assetsFor = "";
+            SummarizeText = "";
             _assetsNoSuccess = false;
             RefreshAssetView();
             AssetInfo = "";
@@ -249,6 +252,7 @@ namespace SccmTool.App
         public ICommand RefreshSummariesCommand { get; private set; }
         public ICommand LoadAssetsCommand { get; private set; }
         public ICommand FindDeviceCommand { get; private set; }
+        public ICommand SummarizeCommand { get; private set; }
         public ICommand AssetsToTargetsCommand { get; private set; }
         public ICommand AssetsToScCommand { get; private set; }
         public ICommand CopyAssetsCommand { get; private set; }
@@ -321,6 +325,76 @@ namespace SccmTool.App
             }));
         }
 
+        // ---------- özetlemeyi çalıştır (konsoldaki "Run Summarization") ----------
+
+        private const int MaxSummarize = 50;
+        private JobInfo _sumJob;
+        private string _sumText = "";
+        private string _assetsFor = "";   // cihaz listesi hangi dağıtıma ait ("" = yok / cihaz araması)
+
+        public bool Summarizing { get { return _sumJob != null && _sumJob.IsRunning; } }
+        public string SummarizeText { get { return _sumText; } private set { SetProperty(ref _sumText, value); } }
+
+        /// <summary>
+        /// Seçili dağıtımların sayılarını SCCM'ye yeniden hesaplatır, bitince satırları (ve o dağıtımın cihaz listesi açıksa onu) yeniler.
+        /// Dağıtımın ayarları ve istemciler değişmez. Beklerken ekran kullanılmaya devam edilebilir (ayrı iş).
+        /// </summary>
+        private void Summarize(object p)
+        {
+            if (Summarizing || !H.RequireConnection()) return;
+            var sel = (p as IList ?? new ArrayList()).OfType<DeploymentSummaryRow>().ToList();
+            if (sel.Count == 0 && _selSummary != null) sel.Add(_selSummary);
+            if (sel.Count == 0) { Ui.Info("Özetlenecek dağıtımı listeden seçin (Ctrl / Shift ile birden fazla)."); return; }
+            var rows = sel.Where(d => d.CanSummarize).GroupBy(d => d.DeploymentId, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
+            if (rows.Count == 0) { Ui.Info("Seçili dağıtım türü için özetleme isteği desteklenmiyor."); return; }
+            if (rows.Count > MaxSummarize) { Ui.Warn("Tek seferde en fazla " + MaxSummarize + " dağıtım özetlenir (site sunucusunu yormamak için). Seçilen: " + rows.Count + ".", "Özetleme"); return; }
+            string what = rows.Count == 1 ? rows[0].Name + " → " + rows[0].CollectionName : rows.Count + " dağıtım";
+            if (H.Main.DryRun)
+            {
+                SummarizeText = "DRY-RUN açık: özetleme isteği gönderilmedi (" + what + ").";
+                H.Log(Module, "-", "Dagitim ozetleme [DRY-RUN]", OpState.Warn, what);
+                return;
+            }
+            var site = H.Site;
+            SummarizeText = "Özetleme istendi, SCCM'nin bitirmesi bekleniyor: " + what + "...";
+            _sumJob = H.Jobs.StartSingle("Dağıtım özetleme: " + what, Module, ct => DeploymentMonitorService.Summarize(site, rows, TimeSpan.FromMinutes(3), ct), (res, err, cancelled) =>
+            {
+                if (res == null)
+                {
+                    SummarizeText = cancelled ? "Bekleme iptal edildi (istek SCCM'ye gönderilmiş olabilir)." : "Özetleme yapılamadı: " + err;
+                    H.Log(Module, "-", "Dagitim ozetleme", cancelled ? OpState.Warn : OpState.Fail, what + " | " + SummarizeText);
+                    return;
+                }
+                foreach (var d in rows)
+                {
+                    string e;
+                    bool bad = res.Errors.TryGetValue(d.DeploymentId, out e);
+                    bool wait = res.Waiting.Contains(d.DeploymentId);
+                    H.Log(Module, "-", "Dagitim ozetleme", bad ? OpState.Fail : wait ? OpState.Warn : OpState.Ok, d.Name + " [" + d.DeploymentId + "] | " + (bad ? e : wait ? "istendi, sure icinde bitmedi" : "ozetlendi"));
+                }
+                Replace(res.Fresh);
+                SummarizeText = "Özetleme: " + res.Fresh.Count + " dağıtım yenilendi (" + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture) + ")" +
+                                (res.Waiting.Count > 0 ? " · " + res.Waiting.Count + " dağıtım için istek gönderildi ama SCCM henüz bitirmedi, biraz sonra F5 ile yenileyin" : "") +
+                                (res.Errors.Count > 0 ? " · " + res.Errors.Count + " hata: " + res.Errors.Values.First() : "");
+                if (res.Errors.Count > 0) Ui.Error("Dağıtım özetleme: " + res.Errors.Values.First());
+                // açık cihaz listesi de aynı özet verisinden gelir
+                var s = _selSummary;
+                if (s != null && _assetsFor.Length > 0 && s.DeploymentId == _assetsFor && res.Fresh.Any(f => f.DeploymentId == _assetsFor)) Later(LoadAssets);
+            });
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+        /// <summary>Yeniden özetlenen satırları listede yerinde değiştirir (seçim ve süzgeç korunur).</summary>
+        private void Replace(List<DeploymentSummaryRow> fresh)
+        {
+            string keep = _selSummary != null ? _selSummary.DeploymentId : null;
+            foreach (var f in fresh)
+                for (int i = 0; i < Summaries.Count; i++)
+                    if (string.Equals(Summaries[i].DeploymentId, f.DeploymentId, StringComparison.OrdinalIgnoreCase)) { Summaries[i] = f; break; }
+            if (keep != null) SelectedSummary = Summaries.FirstOrDefault(s => s.DeploymentId == keep);
+            UpdateMonitorInfo();
+        }
+
         private void LoadAssets()
         {
             var d = _selSummary;
@@ -332,6 +406,7 @@ namespace SccmTool.App
             {
                 if (list == null) { AssetInfo = cancelled ? Texts.Cancelled : "Okunamadı: " + err; return; }
                 DeviceMode = false;
+                _assetsFor = d.DeploymentId;
                 _assetsNoSuccess = !withOk;
                 FillAssets(list);
                 AssetInfo = d.TypeText + ": " + d.Name + " → " + d.CollectionName + "  ·  " + list.Count + " cihaz" +
@@ -355,6 +430,7 @@ namespace SccmTool.App
             {
                 if (res == null) { AssetInfo = cancelled ? Texts.Cancelled : "Okunamadı: " + err; return; }
                 DeviceMode = true;
+                _assetsFor = "";
                 _assetsNoSuccess = false;   // tek cihaz: tüm durumlar gelir
                 FillAssets(res.Item1);
                 AssetInfo = dev + ": " + res.Item1.Count + " dağıtım kaydı" + (res.Item2.Count > 0 ? "  ·  " + string.Join(" | ", res.Item2) : "") +
@@ -707,6 +783,10 @@ namespace SccmTool.App
                 SaveCache();
                 RefreshRows();
                 Log(list.Count + " deployment okundu; cache'deki " + Cols.Count + " koleksiyonun deploy bilgisi güncellendi.");
+                var empty = list.Where(a => a.NoUpdates).ToList();
+                if (empty.Count > 0)
+                    Log(empty.Count + " deployment'a güncelleme bağlanmamış (AssignedCIs = SUG'ın kendisi); istemciler bunları görmez. Silip yeniden deploy edin: " +
+                        string.Join("; ", empty.Take(20).Select(a => a.Name + " [" + a.AssignmentID + "]")) + (empty.Count > 20 ? " ..." : ""), "WARN");
                 if (then != null) then();
             }));
         }
@@ -885,6 +965,7 @@ namespace SccmTool.App
             public string DeployName = "";
             public bool Ok;
             public string Note = "";
+            public int Linked = -1;
         }
 
         /// <summary>
@@ -912,11 +993,21 @@ namespace SccmTool.App
                 if (sugRow == null) throw new InvalidOperationException("CI_ID " + sug.CiId + " ile bir Software Update Group bulunamadı (silinmiş olabilir).");
                 var live = SugDeployService.LoadCollections(site, ids);
                 var asg = SugDeployService.LoadAssignments(site, names);
-                return Tuple.Create(sugRow.Str("LocalizedDisplayName"), WmiExt.ToInt(sugRow.Prop("NumberOfUpdates")), live, asg);
+                var mem = SugDeployService.LoadMembers(site, sug.CiId);   // dağıtıma bağlanacak güncellemeler
+                return Tuple.Create(sugRow.Str("LocalizedDisplayName"), mem, live, asg);
             }, (prep, e2, cancelled) =>
             {
                 if (prep == null) { Log("Deploy hazırlığı başarısız: " + (cancelled ? Texts.Cancelled : e2), "ERROR"); Ui.Error(cancelled ? Texts.Cancelled : e2); return; }
-                string sugName = prep.Item1; int sugTotal = prep.Item2;
+                string sugName = prep.Item1; var members = prep.Item2;
+                if (members.Ids.Count == 0)
+                {
+                    Log("SUG'da güncelleme yok ya da üyeleri okunamadı (CI_ID " + sug.CiId + "); dağıtım oluşturulmadı.", "ERROR");
+                    Ui.Error("'" + sugName + "' içinde güncelleme bulunamadı; dağıtım oluşturulmadı.", "SUG deploy");
+                    return;
+                }
+                Log("SUG üyeleri okundu: " + members.Ids.Count + " güncelleme" + (members.Expired > 0 ? ", " + members.Expired + " süresi dolmuş" : "") +
+                    (members.NoContent.Count > 0 ? ", " + members.NoContent.Count + " içeriği indirilmemiş" : "") + (members.CheckError.Length > 0 ? " (içerik durumu okunamadı: " + members.CheckError + ")" : "") + ".",
+                    members.NoContent.Count > 0 ? "WARN" : "INFO");
                 if (!string.Equals(sugName, sug.Name, StringComparison.Ordinal)) Log("Listedeki SUG adı ('" + sug.Name + "') SCCM'deki addan ('" + sugName + "') farklı; SCCM'deki ad kullanılacak.", "WARN");
                 _assignmentNames = new HashSet<string>(prep.Item4.Select(a => a.Name ?? ""), StringComparer.OrdinalIgnoreCase);
                 SugDeployService.ApplyAssignments(Cols.Select(c => c.Col), prep.Item4);
@@ -946,17 +1037,19 @@ namespace SccmTool.App
                 foreach (var sk in plan.Where(p => !p.Ok)) Log("[" + sk.Col.CollectionID + "] atlanacak: " + sk.Note, "WARN");
                 var todo = plan.Where(p => p.Ok).ToList();
                 if (todo.Count == 0) { Ui.Info("Deploy edilecek koleksiyon kalmadı (hepsi atlandı). Ayrıntılar günlükte."); return; }
-                ConfirmAndCreate(site, sug.CiId, sugName, sugTotal, s, todo, plan.Count - todo.Count);
+                ConfirmAndCreate(site, sug.CiId, sugName, members, s, todo, plan.Count - todo.Count);
             }));
         }
 
-        private void ConfirmAndCreate(SmsSite site, uint sugId, string sugName, int sugTotal, SugDeploySettings s, List<PlanItem> todo, int skipped)
+        private void ConfirmAndCreate(SmsSite site, uint sugId, string sugName, SugMembers members, SugDeploySettings s, List<PlanItem> todo, int skipped)
         {
+            int sugTotal = members.Ids.Count;
             var lines = todo.Take(15).Select(t => "• " + t.Col.Name + " (" + t.Col.CollectionID + ") → \"" + t.DeployName + "\"" + (t.Note.Length > 0 ? "\n    " + t.Note : "")).ToList();
             if (todo.Count > 15) lines.Add("... ve " + (todo.Count - 15) + " koleksiyon daha.");
             string extra = "Tür: " + (s.Required ? "Required" : "Available (deadline yok)") + "  ·  DPLocality: " + s.DpLocality + "\n\n" + string.Join("\n", lines) +
                            (skipped > 0 ? "\n\nATLANACAK: " + skipped + " koleksiyon (ayrıntı günlükte)." : "") +
-                           (sugTotal == 0 ? "\n\nUYARI: Bu SUG'da hiç güncelleme yok." : "");
+                           (members.NoContent.Count > 0 ? "\n\nUYARI: " + members.NoContent.Count + " güncellemenin içeriği hiçbir dağıtım paketine indirilmemiş; istemciler bunları indiremez: " +
+                               string.Join(", ", members.NoContent.Take(10)) + (members.NoContent.Count > 10 ? " ..." : "") : "");
             string warn = s.Required ? "Seçilen koleksiyonlardaki istemcilere güncellemeler ZORUNLU olarak dağıtılacak." : null;
             var targets = todo.Select(t => t.Col.CollectionID + " " + t.Col.Name).ToList();
             var c = ConfirmDialog.Show("SUG deploy (" + todo.Count + " koleksiyon)", "SUG: " + sugName + " (CI_ID " + sugId + ", " + sugTotal + " güncelleme)",
@@ -968,7 +1061,7 @@ namespace SccmTool.App
                 foreach (var t in todo)
                 {
                     Log("[DRY-RUN] [" + t.Col.CollectionID + "] '" + t.DeployName + "' oluşturulacaktı. Ayarlar:", "WARN");
-                    foreach (var p in SugDeployService.BuildProps(sugId, t.Col.CollectionID, t.DeployName, s))
+                    foreach (var p in SugDeployService.BuildProps(sugId, members.Ids, t.Col.CollectionID, t.DeployName, s))
                         Log("      " + p.Name + " = " + p.ValueText + (p.Optional ? "  (isteğe bağlı)" : ""));
                 }
                 H.Log(Module, "-", "SUG deploy [DRY-RUN]", OpState.Warn, sugName + " -> " + todo.Count + " koleksiyon");
@@ -987,7 +1080,10 @@ namespace SccmTool.App
                     var notes = new List<string>();
                     try
                     {
-                        string id = SugDeployService.Create(site, SugDeployService.BuildProps(sugId, t.Col.CollectionID, t.DeployName, s), notes);
+                        int linked;
+                        string id = SugDeployService.Create(site, SugDeployService.BuildProps(sugId, members.Ids, t.Col.CollectionID, t.DeployName, s), notes, out linked);
+                        if (linked >= 0 && linked < members.Ids.Count) notes.Add("SCCM dağıtıma " + members.Ids.Count + " güncellemenin " + linked + " tanesini bağladı.");
+                        t.Linked = linked;
                         res.Add(Tuple.Create(t, id, (string)null, notes));
                     }
                     catch (Exception ex) { res.Add(Tuple.Create(t, "", ErrorText.Innermost(ex), notes)); }
@@ -1003,7 +1099,8 @@ namespace SccmTool.App
                     if (r.Item3 == null)
                     {
                         ok++; _assignmentNames.Add(r.Item1.DeployName);
-                        Log("[" + r.Item1.Col.CollectionID + "] Deployment oluşturuldu. AssignmentName='" + r.Item1.DeployName + "', AssignmentID=" + r.Item2, "OK");
+                        Log("[" + r.Item1.Col.CollectionID + "] Deployment oluşturuldu. AssignmentName='" + r.Item1.DeployName + "', AssignmentID=" + r.Item2 +
+                            (r.Item1.Linked >= 0 ? ", bağlı güncelleme=" + r.Item1.Linked : ""), "OK");
                         H.Log(Module, r.Item1.Col.CollectionID, "SUG deploy", OpState.Ok, r.Item1.DeployName + " | AssignmentID " + r.Item2);
                     }
                     else
@@ -1024,6 +1121,7 @@ namespace SccmTool.App
         public override IEnumerable<PaletteCommand> Palette()
         {
             yield return new PaletteCommand { Text = "Dağıtım izleme: dağıtım ara", Screen = Title, Execute = () => TabIndex = 0 };
+            yield return new PaletteCommand { Text = "Seçili dağıtımın özetlemesini çalıştır (Run Summarization)", Screen = Title, Execute = () => { TabIndex = 0; Summarize(null); } };
             yield return new PaletteCommand { Text = "SUG deploy (DeployControl)", Screen = Title, Execute = () => TabIndex = 1 };
         }
     }

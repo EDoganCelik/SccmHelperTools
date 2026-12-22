@@ -134,7 +134,7 @@ namespace SccmTool.App
                 { "Online_mi", ShortText.Online(r.Reach.OnlineText) },
                 { "AD_Durumu", ad.Status },
                 { "AD_LastLogon", ad.LastLogon },
-                { "IP", r.Reach.Ip }
+                { "IP", r.Reach.PingIp }
             };
             if (r.Services != null)
             {
@@ -176,7 +176,7 @@ namespace SccmTool.App
             }
             string err = string.Join(" | ", new[] { ad.Detail, r.ErrorMessage }.Where(x => !string.IsNullOrEmpty(x)));
             string note = ShortText.Reason(err, r.Reach.DnsText, r.Reach.OnlineText);
-            string d = "Kontrol: DNS=" + r.Reach.DnsText + "; Online=" + r.Reach.OnlineText + "; Kimlik=" + r.Reach.IdentityText + "; AD=" + ad.Status + "; LastLogon=" + ad.LastLogon +
+            string d = "Kontrol: DNS=" + r.Reach.DnsText + "; Online=" + r.Reach.OnlineText + "; IP=" + r.Reach.PingIp + "; Kimlik=" + r.Reach.IdentityText + "; AD=" + ad.Status + "; LastLogon=" + ad.LastLogon +
                        (r.Services != null ? "; Calisan=" + r.Services.Running + "; Calismayan=" + r.Services.NotRunning + "; CcmExec=" + r.Services.CcmExec : "") +
                        (err.Length > 0 ? "\r\nNot: " + err : "");
             if (ad.Domains.Count > 1 && H.S.ShowAdDuplicates) d += "\r\nAD'de " + ad.Domains.Count + " kayit: " + string.Join(", ", ad.Domains);
@@ -226,7 +226,7 @@ namespace SccmTool.App
             };
             // Kayıtlı "Full" = eski Tam (aktif TS dahil) — davranış korunur
             _profile = H.S.DefaultProfile == "Quick" ? 0 : H.S.DefaultProfile == "FullNoTs" ? 2 : H.S.DefaultProfile == "Full" ? 3 : 1;
-            InitResults(new ResultView("DeviceCheck", Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "AD_Durumu", "AD_LastLogon", "Calisan_Servisler", "Calismayan_Servisler",
+            InitResults(new ResultView("DeviceCheck", Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "IP", "AD_Durumu", "AD_LastLogon", "Calisan_Servisler", "Calismayan_Servisler",
                 "CcmExec_Durumu", "SCCM_Kayit", "Boundary_Groups", "OS_Build", "OS_Build_Anlik", "Son_Acilis", "Son_Kapanma", "Calisma_Suresi", "Oturum_Acan", "Mavi_Ekran", "Minidump_Sayisi", "Son_Mavi_Ekran",
                 "Dosya_Kontrol", "Registry_Degeri", "Uye_Koleksiyonlar", "TS_Durum", "TS_Adim", "TS_HataKodu", "TS_SonGuncelleme",
                 "Son_Islem", "Islem_Sonucu", "Hata_Not")));

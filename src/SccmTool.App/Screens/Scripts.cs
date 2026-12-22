@@ -48,7 +48,7 @@ namespace SccmTool.App
         {
             Scripts = new ObservableCollection<CmScript>();
             _timeout = H.S.ScriptTimeoutSec;
-            var cols = Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "AD_Durumu", "AD_LastLogon", "Calisan_Servisler", "Calismayan_Servisler", "CcmExec_Durumu",
+            var cols = Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "IP", "AD_Durumu", "AD_LastLogon", "Calisan_Servisler", "Calismayan_Servisler", "CcmExec_Durumu",
                 "SCCM_Kayit", "Boundary_Groups", "OS_Build", "Son_Islem");
             cols.Add(new ColumnDef("Islem_Sonucu", "Islem Sonucu / Script Ciktisi", 360));
             cols.AddRange(Cols.Make("Hata_Not"));
@@ -177,7 +177,7 @@ namespace SccmTool.App
             H.Log(module, "-", "Script: " + s.Name + " BASLADI", OpState.Ok, list.Count + " cihaz, DRY-RUN=" + dry);
 
             if (pendingView != null)
-                pendingView.SetPending(list, new[] { "DNS_Durumu", "Online_mi", "AD_Durumu", "AD_LastLogon", "Calisan_Servisler", "Calismayan_Servisler", "CcmExec_Durumu", "Islem_Sonucu" }.Where(pendingView.HasColumn), true, true);
+                pendingView.SetPending(list, new[] { "DNS_Durumu", "Online_mi", "IP", "AD_Durumu", "AD_LastLogon", "Calisan_Servisler", "Calismayan_Servisler", "CcmExec_Durumu", "Islem_Sonucu" }.Where(pendingView.HasColumn), true, true);
 
             string title = "Script: " + s.Name + (dry ? " [DRY-RUN]" : "");
             var job = H.Jobs.CreateJob(title, module, list.Count);
@@ -286,7 +286,7 @@ namespace SccmTool.App
                 { "DNS_Durumu", ShortText.Dns(r.Reach.DnsText) }, { "Online_mi", ShortText.Online(r.Reach.OnlineText) },
                 { "AD_Durumu", ad.Status }, { "AD_LastLogon", ad.LastLogon },
                 { "Calisan_Servisler", r.Svc.Running }, { "Calismayan_Servisler", r.Svc.NotRunning }, { "CcmExec_Durumu", r.Svc.CcmExec },
-                { "IP", r.Reach.Ip }
+                { "IP", r.Reach.PingIp }
             };
         }
 

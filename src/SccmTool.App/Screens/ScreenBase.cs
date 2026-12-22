@@ -212,7 +212,7 @@ namespace SccmTool.App
                     else
                     {
                         var v = new Dictionary<string, string> { { "Son_Islem", action.Name }, { "Islem_Sonucu", res } };
-                        if (r.Reach != null && view.HasColumn("DNS_Durumu")) { v["DNS_Durumu"] = ShortText.Dns(r.Reach.DnsText); v["Online_mi"] = ShortText.Online(r.Reach.OnlineText); }
+                        if (r.Reach != null && view.HasColumn("DNS_Durumu")) { v["DNS_Durumu"] = ShortText.Dns(r.Reach.DnsText); v["Online_mi"] = ShortText.Online(r.Reach.OnlineText); if (view.HasColumn("IP")) v["IP"] = r.Reach.PingIp; }
                         view.Set(o.Host, v, st);
                     }
                     view.AddDetail(o.Host, action.Name + ": " + r.Result + (string.IsNullOrEmpty(r.Detail) ? "" : "\r\n" + r.Detail));

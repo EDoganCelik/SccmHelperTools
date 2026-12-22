@@ -231,6 +231,7 @@
     <Compile Include="Shell\DeviceStore.cs" />
     <Compile Include="Shell\MainViewModel.cs" />
     <Compile Include="Shell\Targets.cs" />
+    <Compile Include="Shell\SessionGuard.cs" />
     <Compile Include="Shell\Ui.cs" />
   </ItemGroup>
   <ItemGroup>

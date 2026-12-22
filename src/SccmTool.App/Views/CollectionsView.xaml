@@ -29,6 +29,8 @@
             <!-- Grup 2: SEÇİLİ KOLEKSİYON üzerinde çalışanlar (Hedefler listesini kullanmaz) -->
             <TextBlock Text="Seçili koleksiyon:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,6,0"
                        ToolTip="Bu gruptaki düğmeler yalnız üstte seçili koleksiyonla çalışır; Hedefler listesi kullanılmaz."/>
+            <Button Content="Üyeliği güncelle" Command="{Binding UpdateMembershipCommand}" Style="{DynamicResource PrimaryButton}"
+                    ToolTip="Konsoldaki 'Update Membership': SCCM'den seçili koleksiyonun üyelerini yeniden hesaplamasını ister, bitince bilgi kartını ve üye listesini yeniler. Kurallar değişmez."/>
             <Button Content="Koleksiyonun üyelerini listele" Command="{Binding MembersCommand}"
                     ToolTip="SALT OKUR. Seçili koleksiyonun TÜM üyelerini SCCM'den getirir (Hedefler listesinden bağımsız). Sonuç: 'Koleksiyon üyeleri' sekmesi."/>
             <Button Content="Koleksiyon bilgisini yenile" Command="{Binding InfoCommand}"
@@ -49,6 +51,7 @@
                         <StackPanel>
                             <TextBlock Text="Koleksiyon bilgi kartı" Style="{DynamicResource H2}"/>
                             <TextBlock Text="{Binding InfoText}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding UpdateText}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{DynamicResource Card}" Margin="0,0,0,10">
@@ -66,7 +69,27 @@
                     <local:ResultGrid View="{Binding Results}"/>
                 </TabItem>
                 <TabItem Header="Koleksiyon üyeleri" ToolTip="'Koleksiyonun üyelerini listele' sonucu: seçili koleksiyonun tüm üyeleri">
-                    <local:ResultGrid View="{Binding MembersView}"/>
+                    <DockPanel>
+                        <!-- Liste SCCM'nin son değerlendirmesinden gelir; kurallarla farkı ve tarihi burada yazar -->
+                        <Border DockPanel.Dock="Top" CornerRadius="4" Padding="8,4" Margin="0,0,0,6">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding MembersOld}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource WarnBg}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Üyeliği güncelle" Command="{Binding UpdateMembershipCommand}" Padding="10,2" Margin="10,0,0,0" VerticalAlignment="Top"
+                                        Visibility="{Binding MembersOld, Converter={StaticResource BoolToVis}}"/>
+                                <TextBlock Text="{Binding MembersNote}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                        <local:ResultGrid View="{Binding MembersView}"/>
+                    </DockPanel>
                 </TabItem>
                 <TabItem Header="Karşılaştırma">
                     <local:ResultGrid View="{Binding CompareView}"/>

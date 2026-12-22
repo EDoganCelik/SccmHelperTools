@@ -169,6 +169,16 @@ namespace SccmTool.App
             OnPropertyChanged("SelectedNav");
         }
 
+        /// <summary>
+        /// İçerik pencereden ayrılıp geri takıldıktan sonra: pencereye (AncestorType=Window) bağlı satır şablonları (sol menü, İşler)
+        /// yeniden üretilir ki daraltma durumu ve 'İptal' düğmeleri güncel kalsın.
+        /// </summary>
+        public void RefreshShellLists()
+        {
+            RebuildNav();
+            System.Windows.Data.CollectionViewSource.GetDefaultView(Jobs).Refresh();
+        }
+
         public NavItem SelectedNav
         {
             get { return _selectedNav; }

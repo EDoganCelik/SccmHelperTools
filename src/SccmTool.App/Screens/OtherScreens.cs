@@ -32,7 +32,7 @@ namespace SccmTool.App
 
         public ClientActionsViewModel()
         {
-            InitResults(new ResultView("ClientActions", Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "Son_Islem", "Islem_Sonucu", "Hata_Not")));
+            InitResults(new ResultView("ClientActions", Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "IP", "Son_Islem", "Islem_Sonucu", "Hata_Not")));
             Cards = CcmActionCatalog.All.Select(a => new ActionCard { Action = a, Command = new RelayCommand(() => Run(a), () => !IsBusy) }).ToList();
         }
 

@@ -387,7 +387,7 @@ namespace SccmTool.Core
                     try
                     {
                         string q = "SELECT * FROM SMS_ScriptsExecutionStatus WHERE ScriptGuid = '" + Wql.Escape(first.ScriptGuid) + "' AND (" + Wql.OrClause(part.Select(p => p.Rid), "ResourceID") + ")";
-                        foreach (var row in site.Query(scope, q))
+                        foreach (var row in site.Query(scope, q).Consume())
                         {
                             uint k = WmiExt.ToUInt(row.Prop("ResourceID"));
                             List<ScriptStatusRow> l;

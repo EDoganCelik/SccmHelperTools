@@ -42,6 +42,14 @@ namespace SccmTool.Core
         [DataMember(Order = 14)] public bool RebootOutside { get; set; }
         [DataMember(Order = 15)] public bool Wol { get; set; }
         [DataMember(Order = 16)] public long DpLocality { get; set; }
+        /// <summary>Deployment'a bağlı güncelleme sayısı (AssignedCIs). -1: bilinmiyor (eski cache kaydı / sağlayıcı alanı vermedi).</summary>
+        public int UpdateCount { get; set; }
+        /// <summary>
+        /// AssignedCIs'te güncellemeler yerine SUG'ın kendi CI_ID'si var: istemciye içinde güncelleme olmayan bir atama gider, cihazlar
+        /// güncellemeyi GÖRMEZ. (Bu aracın 22.12.2026 öncesi sürümü ve DeployControl.ps1 böyle oluşturuyordu.)
+        /// </summary>
+        public bool NoUpdates { get; set; }
+        public string UpdatesText { get { return NoUpdates ? "⚠ YOK — istemciler görmez" : UpdateCount > 0 ? UpdateCount.ToString(CultureInfo.InvariantCulture) : ""; } }
         /// <summary>Yalnız bellekte (cache'e yazılmaz).</summary>
         public string TargetCollectionId { get; set; }
 
@@ -94,7 +102,11 @@ namespace SccmTool.Core
         public bool DeadlineAsap = true;
         public DateTime DeadlineCustom;
         public bool UseGmt;
-        public bool Random = true;
+        /// <summary>
+        /// RandomizationEnabled: istemci kurulumu / indirmeyi deadline'dan sonra rastgele (varsayılan en çok 2 saat) geciktirir.
+        /// SCCM konsolundan yapılan dağıtım bunu açmaz; varsayılan bu yüzden KAPALI.
+        /// </summary>
+        public bool Random;
         /// <summary>10 = tüm mesajlar, 5 = yalnız başarı + hata, 1 = yalnız hata.</summary>
         public int Verbosity = 10;
         public bool Enabled = true;
@@ -137,6 +149,17 @@ namespace SccmTool.Core
             if (Required && !StartAsap && !DeadlineAsap && DeadlineCustom < StartCustom) return "Deadline, başlangıç zamanından önce olamaz.";
             return null;
         }
+    }
+
+    /// <summary>Bir SUG'daki güncellemeler ve dağıtım öncesi uyarı bilgileri.</summary>
+    public sealed class SugMembers
+    {
+        public List<uint> Ids = new List<uint>();
+        /// <summary>İçeriği hiçbir dağıtım paketine indirilmemiş güncellemeler (istemci bulur ama indiremez).</summary>
+        public List<string> NoContent = new List<string>();
+        public int Expired;
+        public bool Checked;
+        public string CheckError = "";
     }
 
     public sealed class AssignmentProp
@@ -220,12 +243,17 @@ namespace SccmTool.Core
         public static List<SugAssignment> LoadAssignments(SmsSite site, IDictionary<uint, string> sugNames)
         {
             var list = new List<SugAssignment>();
-            foreach (var r in site.Query("SELECT * FROM SMS_UpdateGroupAssignment"))
+            foreach (var r in site.Query("SELECT * FROM SMS_UpdateGroupAssignment").Consume())
             {
                 var cis = new List<string>();
                 var arr = r.Prop("AssignedCIs") as Array;
                 if (arr != null) foreach (var x in arr) if (x != null) cis.Add(Convert.ToString(x, CultureInfo.InvariantCulture));
-                if (cis.Count == 0 && r.Prop("AssignedUpdateGroup") != null) cis.Add(Convert.ToString(r.Prop("AssignedUpdateGroup"), CultureInfo.InvariantCulture));
+                // SUG kimliği AssignedUpdateGroup'tadır; AssignedCIs gruptaki GÜNCELLEMELERİN listesidir
+                string grp = r.Prop("AssignedUpdateGroup") != null ? Convert.ToString(r.Prop("AssignedUpdateGroup"), CultureInfo.InvariantCulture) : "";
+                if (grp == "0") grp = "";
+                bool noUpdates = grp.Length > 0 && cis.Count > 0 && cis.All(c => c == grp);
+                int updCount = arr == null ? -1 : noUpdates ? 0 : cis.Count;
+                if (grp.Length > 0) cis = new List<string> { grp };
                 var names = cis.Select(c => { uint id; string n; return uint.TryParse(c, out id) && sugNames != null && sugNames.TryGetValue(id, out n) ? n : "CI_ID " + c; });
                 string dead = Iso(r.Prop("EnforcementDeadline"));
                 int dct = r.Prop("DesiredConfigType") != null ? WmiExt.ToInt(r.Prop("DesiredConfigType")) : 1;
@@ -247,6 +275,8 @@ namespace SccmTool.Core
                     RebootOutside = WmiExt.ToBool(r.Prop("RebootOutsideOfServiceWindows")),
                     Wol = WmiExt.ToBool(r.Prop("WoLEnabled")),
                     DpLocality = WmiExt.ToLong(r.Prop("DPLocality")) ?? 0,
+                    UpdateCount = updCount,
+                    NoUpdates = noUpdates,
                     TargetCollectionId = r.Str("TargetCollectionID").ToUpperInvariant()
                 });
             }
@@ -367,9 +397,48 @@ namespace SccmTool.Core
             return (format ?? "").Replace("{SUG}", sugName ?? "").Replace("{CollectionID}", c.CollectionID ?? "").Replace("{CollectionName}", c.Name ?? "").Trim();
         }
 
-        /// <summary>Program.cs CreateUpdateGroupDeployment / DeployControl.ps1 Get-AssignmentProperties ile aynı alanlar.</summary>
-        public static List<AssignmentProp> BuildProps(uint sugCiId, string collectionId, string name, SugDeploySettings s)
+        /// <summary>
+        /// SUG'daki güncellemelerin CI_ID'leri (SMS_AuthorizationList.Updates; tembel alan olduğundan nesne ayrıca okunur) ve
+        /// istemcinin indiremeyeceği güncellemeler (içeriği hiçbir pakete indirilmemiş). Salt okur.
+        /// </summary>
+        public static SugMembers LoadMembers(SmsSite site, uint sugCiId)
         {
+            var m = new SugMembers();
+            var scope = site.Scope();
+            using (var sug = new ManagementObject(scope, new ManagementPath("SMS_AuthorizationList.CI_ID=" + sugCiId.ToString(CultureInfo.InvariantCulture)), null))
+            {
+                sug.Get();
+                var arr = sug.Prop("Updates") as Array;
+                if (arr != null) m.Ids = arr.Cast<object>().Select(x => WmiExt.ToUInt(x)).Where(x => x != 0 && x != sugCiId).Distinct().ToList();
+            }
+            if (m.Ids.Count == 0) return m;
+            try
+            {
+                foreach (var part in Wql.Chunk(m.Ids, 50))
+                    foreach (var r in site.Query(scope, "SELECT CI_ID, ArticleID, IsContentProvisioned, IsExpired FROM SMS_SoftwareUpdate WHERE " + Wql.OrClause(part, "CI_ID")).Consume())
+                    {
+                        if (WmiExt.ToBool(r.Prop("IsExpired"))) { m.Expired++; continue; }
+                        if (r.Prop("IsContentProvisioned") != null && !WmiExt.ToBool(r.Prop("IsContentProvisioned"))) m.NoContent.Add("KB" + r.Str("ArticleID"));
+                    }
+                m.Checked = true;
+            }
+            catch (Exception ex) { m.CheckError = ErrorText.Innermost(ex); }   // yalnız uyarı içindi; dağıtımı engellemez
+            return m;
+        }
+
+        /// <summary>
+        /// Saat alanları konsoldaki gibi saat dilimsiz ("+***") yazılır; UTC mi yerel mi olduğunu UseGMTTimes söyler.
+        /// ToDmtfDateTime "+180" gibi bir fark ekler ve sağlayıcı saati kaydırabilir.
+        /// </summary>
+        public static string DmtfNoZone(DateTime t) { return t.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + ".000000+***"; }
+
+        /// <summary>
+        /// Konsolun oluşturduğu SMS_UpdateGroupAssignment ile aynı anlam: AssignedUpdateGroup = SUG, AssignedCIs = SUG'daki GÜNCELLEMELER.
+        /// (Önceden AssignedCIs'e SUG'ın CI_ID'si yazılıyordu: dağıtım oluşuyor ama istemciler hiçbir güncelleme görmüyordu.)
+        /// </summary>
+        public static List<AssignmentProp> BuildProps(uint sugCiId, IList<uint> updateIds, string collectionId, string name, SugDeploySettings s)
+        {
+            if (updateIds == null || updateIds.Count == 0) throw new InvalidOperationException("SUG'da güncelleme yok; boş dağıtım oluşturulmaz.");
             var now = DateTime.Now;
             var start = s.StartAsap ? now : s.StartCustom;
             var deadline = s.DeadlineAsap ? start : s.DeadlineCustom;
@@ -381,7 +450,7 @@ namespace SccmTool.Core
             add("AssignmentDescription", s.Description ?? "", false);
             add("TargetCollectionID", collectionId, false);
             // WMI uint32 dizisi .NET'ten int[] olarak verilmeli; uint[] "Type mismatch" verir (betik de [int[]] kullanıyordu)
-            add("AssignedCIs", new int[] { unchecked((int)sugCiId) }, false);
+            add("AssignedCIs", updateIds.Select(x => unchecked((int)x)).ToArray(), false);
             add("AssignedUpdateGroup", unchecked((int)sugCiId), false);
             add("ApplyToSubTargets", s.SubTargets, false);
 
@@ -389,15 +458,15 @@ namespace SccmTool.Core
             add("AssignmentType", 5, false);             // Update Group deployment
             add("AssignmentAction", 2, false);           // Install
 
-            add("StartTime", ManagementDateTimeConverter.ToDmtfDateTime(start), false);
-            if (s.Required) add("EnforcementDeadline", ManagementDateTimeConverter.ToDmtfDateTime(deadline), false);
+            add("StartTime", DmtfNoZone(start), false);
+            if (s.Required) add("EnforcementDeadline", DmtfNoZone(deadline), false);
             add("UseGMTTimes", s.UseGmt, false);
             add("RandomizationEnabled", s.Random, false);
             add("SoftDeadlineEnabled", s.SoftDeadline, true);
 
             add("StateMessageVerbosity", s.Verbosity, false);
-            add("LimitStateMessageVerbosity", false, false);
-            add("StateMessagePriority", 1, false);
+            add("LimitStateMessageVerbosity", s.Verbosity < 10, false);   // StateMessageVerbosity ile uyumlu olmalı (10'dan küçükse true)
+            add("StateMessagePriority", 5, false);                        // 5 = normal (konsolun varsayılanı)
 
             add("NotifyUser", s.Ux == 2, false);
             add("UserUIExperience", s.Ux >= 1, false);
@@ -422,9 +491,13 @@ namespace SccmTool.Core
             return p;
         }
 
-        /// <summary>YAZAR: yeni SMS_UpdateGroupAssignment. İsteğe bağlı alan sağlayıcıda yoksa atlanır (notes'a yazılır). Dönüş: AssignmentID.</summary>
-        public static string Create(SmsSite site, List<AssignmentProp> props, List<string> notes)
+        /// <summary>
+        /// YAZAR: yeni SMS_UpdateGroupAssignment. İsteğe bağlı alan sağlayıcıda yoksa atlanır (notes'a yazılır). Dönüş: AssignmentID.
+        /// Oluşan kayıt geri okunur; linked = SCCM'nin dağıtıma bağladığı güncelleme sayısı (-1: geri okunamadı).
+        /// </summary>
+        public static string Create(SmsSite site, List<AssignmentProp> props, List<string> notes, out int linked)
         {
+            linked = -1;
             var scope = site.Scope();
             using (var cls = new ManagementClass(scope, new ManagementPath("SMS_UpdateGroupAssignment"), null))
             using (var asg = cls.CreateInstance())
@@ -440,6 +513,16 @@ namespace SccmTool.Core
                 }
                 var path = asg.Put();
                 var m = Regex.Match(path != null ? path.RelativePath ?? "" : "", "AssignmentID=(\\d+)");
+                try
+                {
+                    using (var back = new ManagementObject(scope, path, null))
+                    {
+                        back.Get();
+                        var arr = back.Prop("AssignedCIs") as Array;
+                        if (arr != null) linked = arr.Length;
+                    }
+                }
+                catch (Exception ex) { if (notes != null) notes.Add("Oluşan dağıtım geri okunamadı (dağıtım oluştu): " + ErrorText.Innermost(ex)); }
                 return m.Success ? m.Groups[1].Value : "";
             }
         }

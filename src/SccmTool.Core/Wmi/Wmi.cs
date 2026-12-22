@@ -84,6 +84,21 @@ namespace SccmTool.Core
 
     public static class WmiExt
     {
+        /// <summary>
+        /// Satırları sırayla verir ve işi biten nesneyi hemen bırakır. Sık tekrarlanan okumalarda (redist döngüsü, 60 sn'lik izleme,
+        /// otomatik yenileme) WMI nesnelerinin COM kaynakları sonlandırıcıyı bekleyip birikmesin. Nesne döngü dışında SAKLANMAMALI.
+        /// </summary>
+        public static IEnumerable<ManagementObject> Consume(this List<ManagementObject> rows)
+        {
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var o = rows[i];
+                rows[i] = null;
+                try { yield return o; }
+                finally { if (o != null) o.Dispose(); }
+            }
+        }
+
         /// <summary>Alan yoksa null (sürüm farklarında sorgu bozulmasın) — Get-WmiProp.</summary>
         public static object Prop(this ManagementBaseObject o, string name)
         {

@@ -14,7 +14,7 @@ namespace SccmTool.Core
 
         public static readonly string[] DefaultLegacyRemoved = { "SoftwareDistribution_BoyutMB", "DTS_DP_IndirmeHatalari" };
 
-        public static readonly string[] CheckColumns = { "DNS_Durumu", "Online_mi", "AD_Durumu", "AD_LastLogon", "Calisan_Servisler", "Calismayan_Servisler", "CcmExec_Durumu", "SCCM_Kayit" };
+        public static readonly string[] CheckColumns = { "DNS_Durumu", "Online_mi", "IP", "AD_Durumu", "AD_LastLogon", "Calisan_Servisler", "Calismayan_Servisler", "CcmExec_Durumu", "SCCM_Kayit" };
         public static readonly string[] SccmColumns = { "Boundary_Groups", "OS_Build" };
         public const string KolonUyumu = "KolonUyumu";
         public const string SourceHost = "SourceHost";

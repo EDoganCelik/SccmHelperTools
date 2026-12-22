@@ -424,7 +424,7 @@ namespace SccmTool.Core
             List<DpContentRow> rows = null;
             try
             {
-                rows = site.Query(scope, "SELECT * FROM SMS_ObjectContentInfo WHERE " + where).Select(o => new DpContentRow
+                rows = site.Query(scope, "SELECT * FROM SMS_ObjectContentInfo WHERE " + where).Consume().Select(o => new DpContentRow
                 {
                     PackageId = o.Str("PackageID"),
                     Name = o.Str("SoftwareName"),
@@ -446,7 +446,7 @@ namespace SccmTool.Core
             {
                 // yedek: eski sınıf (Name / Installed / Retrying / Failed / Targeted)
                 string where2 = where.Replace("SoftwareName", "Name");
-                rows = site.Query(scope, "SELECT * FROM SMS_PackageStatusRootSummarizer WHERE " + where2).Select(o => new DpContentRow
+                rows = site.Query(scope, "SELECT * FROM SMS_PackageStatusRootSummarizer WHERE " + where2).Consume().Select(o => new DpContentRow
             {
                 PackageId = o.Str("PackageID"),
                 Name = o.Str("Name"),
@@ -477,7 +477,7 @@ namespace SccmTool.Core
             {
                 foreach (var chunk in Wql.Chunk(rows.Select(r => r.PackageId).Where(IsPackageId).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), 40))
                 {
-                    foreach (var o in site.Query(scope, "SELECT PackageID, State FROM SMS_PackageStatusDistPointsSummarizer WHERE " + Wql.OrClause(chunk, "PackageID")))
+                    foreach (var o in site.Query(scope, "SELECT PackageID, State FROM SMS_PackageStatusDistPointsSummarizer WHERE " + Wql.OrClause(chunk, "PackageID")).Consume())
                     {
                         string id = o.Str("PackageID");
                         List<int> l;
@@ -514,7 +514,7 @@ namespace SccmTool.Core
         {
             if (!IsPackageId(packageId)) throw new ArgumentException("Geçersiz Paket ID: " + packageId);
             scope = scope ?? site.Scope();
-            return site.Query(scope, "SELECT * FROM SMS_PackageStatusDistPointsSummarizer WHERE PackageID = '" + Wql.Escape(packageId.ToUpperInvariant()) + "'")
+            return site.Query(scope, "SELECT * FROM SMS_PackageStatusDistPointsSummarizer WHERE PackageID = '" + Wql.Escape(packageId.ToUpperInvariant()) + "'").Consume()
                 .Select(o => new DpStatusRow
                 {
                     PackageId = o.Str("PackageID"),
@@ -766,11 +766,11 @@ namespace SccmTool.Core
             {
                 scope = scope ?? site.Scope();
                 foreach (var chunk in Wql.Chunk(missing, 40))
-                    foreach (var o in site.Query(scope, "SELECT PackageID, Name FROM SMS_PackageBaseClass WHERE " + Wql.OrClause(chunk, "PackageID")))
+                    foreach (var o in site.Query(scope, "SELECT PackageID, Name FROM SMS_PackageBaseClass WHERE " + Wql.OrClause(chunk, "PackageID")).Consume())
                         Put(res, site, o.Str("PackageID"), o.Str("Name"));
                 var rest = missing.Where(id => !res.ContainsKey(id)).ToList();
                 foreach (var chunk in Wql.Chunk(rest, 40))
-                    foreach (var o in site.Query(scope, "SELECT PackageID, SoftwareName FROM SMS_ObjectContentInfo WHERE " + Wql.OrClause(chunk, "PackageID")))
+                    foreach (var o in site.Query(scope, "SELECT PackageID, SoftwareName FROM SMS_ObjectContentInfo WHERE " + Wql.OrClause(chunk, "PackageID")).Consume())
                         Put(res, site, o.Str("PackageID"), o.Str("SoftwareName"));
             }
             catch (Exception) { }
@@ -821,36 +821,40 @@ namespace SccmTool.Core
             if (dps.Count == 0) return res;
             scope = scope ?? site.Scope();
             var objs = site.Query(scope, "SELECT * FROM SMS_DistributionPoint WHERE PackageID = '" + Wql.Escape(packageId.ToUpperInvariant()) + "'");
-            foreach (var d in dps)
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                var o = objs.FirstOrDefault(x => string.Equals(x.Str("ServerNALPath"), d.NalPath, StringComparison.OrdinalIgnoreCase));
-                if (o == null)
+                foreach (var d in dps)
                 {
-                    res.Errors++;
-                    log(P + " · " + d.Server + ": SMS_DistributionPoint kaydı bulunamadı (paket bu DP'ye atanmamış olabilir)", false);
-                    continue;
-                }
-                if (dryRun)
-                {
-                    res.Redistributed++;
-                    log("[DRY-RUN] " + P + " · " + d.Server + " yeniden dağıtılacaktı", true);
-                    continue;
-                }
-                try
-                {
-                    o.Get();   // tembel (lazy) alanlar da yüklensin: Put eksik nesne yazmasın
-                    o["RefreshNow"] = true;
-                    o.Put();
-                    res.Redistributed++;
-                    log(P + " · " + d.Server + " sunucusu için yeniden dağıtıldı (redist)", true);
-                }
-                catch (Exception ex)
-                {
-                    res.Errors++;
-                    log(P + " · " + d.Server + ": redist başarısız — " + ErrorText.Innermost(ex), false);
+                    ct.ThrowIfCancellationRequested();
+                    var o = objs.FirstOrDefault(x => string.Equals(x.Str("ServerNALPath"), d.NalPath, StringComparison.OrdinalIgnoreCase));
+                    if (o == null)
+                    {
+                        res.Errors++;
+                        log(P + " · " + d.Server + ": SMS_DistributionPoint kaydı bulunamadı (paket bu DP'ye atanmamış olabilir)", false);
+                        continue;
+                    }
+                    if (dryRun)
+                    {
+                        res.Redistributed++;
+                        log("[DRY-RUN] " + P + " · " + d.Server + " yeniden dağıtılacaktı", true);
+                        continue;
+                    }
+                    try
+                    {
+                        o.Get();   // tembel (lazy) alanlar da yüklensin: Put eksik nesne yazmasın
+                        o["RefreshNow"] = true;
+                        o.Put();
+                        res.Redistributed++;
+                        log(P + " · " + d.Server + " sunucusu için yeniden dağıtıldı (redist)", true);
+                    }
+                    catch (Exception ex)
+                    {
+                        res.Errors++;
+                        log(P + " · " + d.Server + ": redist başarısız — " + ErrorText.Innermost(ex), false);
+                    }
                 }
             }
+            finally { foreach (var x in objs) x.Dispose(); }   // döngü günlerce sürebilir: WMI nesneleri birikmesin
             return res;
         }
 

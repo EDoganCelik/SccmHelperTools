@@ -62,7 +62,7 @@ namespace SccmTool.App
         public UpdatesViewModel()
         {
             DetailItems = new ObservableCollection<UpdateItemRow>();
-            InitResults(new ResultView("Updates", Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "CcmExec_Durumu", "Guncelleme_Ozeti", "Bekleyen_Update", "Hatali_Update",
+            InitResults(new ResultView("Updates", Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "IP", "CcmExec_Durumu", "Guncelleme_Ozeti", "Bekleyen_Update", "Hatali_Update",
                 "Tamamlanan_Update", "Toplam_Update", "Yeniden_Baslatma", "Calisan_Servisler", "Calismayan_Servisler", "OS_Build_Anlik", "Son_Acilis", "Son_Kapanma",
                 "Calisma_Suresi", "Oturum_Acan", "Son_Kontrol", "Son_Islem", "Islem_Sonucu", "Hata_Not")) { StateFunc = RowState });
             Results.SelectionChanged += (s, e) =>
@@ -156,7 +156,7 @@ namespace SccmTool.App
         private void Run(IList<string> hosts)
         {
             var list = hosts.ToList();
-            Results.SetPending(list, new[] { "DNS_Durumu", "Online_mi", "CcmExec_Durumu", "Guncelleme_Ozeti", "Bekleyen_Update", "Hatali_Update", "Tamamlanan_Update",
+            Results.SetPending(list, new[] { "DNS_Durumu", "Online_mi", "IP", "CcmExec_Durumu", "Guncelleme_Ozeti", "Bekleyen_Update", "Hatali_Update", "Tamamlanan_Update",
                 "Toplam_Update", "Yeniden_Baslatma", "Calisan_Servisler", "Calismayan_Servisler", "OS_Build_Anlik", "Son_Acilis", "Son_Kapanma", "Calisma_Suresi", "Oturum_Acan" }, true);
             bool power = !H.S.SkipPowerInfo;
             Track(H.Jobs.Start("Güncelleme durumu", Module, list, (h, ct) =>
@@ -188,7 +188,7 @@ namespace SccmTool.App
             var r = o.Result;
             var v = new Dictionary<string, string>
             {
-                { "DNS_Durumu", ShortText.Dns(r.Reach.DnsText) }, { "Online_mi", ShortText.Online(r.Reach.OnlineText) },
+                { "DNS_Durumu", ShortText.Dns(r.Reach.DnsText) }, { "Online_mi", ShortText.Online(r.Reach.OnlineText) }, { "IP", r.Reach.PingIp },
                 { "Son_Kontrol", DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) }
             };
             var notes = new List<string>();

@@ -106,6 +106,10 @@ namespace SccmTool.App
         private static Thread _watch;
         private static volatile bool _stop;
         private static readonly DateTime StartedAt = DateTime.Now;
+        private static readonly int Pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+
+        /// <summary>Kilit / kilit açma / uzak masaüstü bağlantısı (SessionGuard arayüzü duraklatır ve geri yükler).</summary>
+        public static event Action<Microsoft.Win32.SessionSwitchReason> SessionChanged;
 
         public static string FileFor(DateTime t) { return System.IO.Path.Combine(DataDir.Path, "SccmTool_Yasam_" + t.ToString("yyyyMM", CultureInfo.InvariantCulture) + ".log"); }
 
@@ -113,7 +117,7 @@ namespace SccmTool.App
         {
             try
             {
-                string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "] [PID " + System.Diagnostics.Process.GetCurrentProcess().Id + "] " + text + "\r\n";
+                string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "] [PID " + Pid + "] " + text + "\r\n";
                 lock (Gate) System.IO.File.AppendAllText(FileFor(DateTime.Now), line, new System.Text.UTF8Encoding(true));
             }
             catch { }
@@ -122,12 +126,15 @@ namespace SccmTool.App
         public static void Started()
         {
             var asm = typeof(App).Assembly.GetName();
-            Write("Başladı · sürüm " + asm.Version + " · kullanıcı " + Environment.UserDomainName + "\\" + Environment.UserName +
+            string built = "?";   // hangi derlemenin çalıştığı günlükten görülsün
+            try { built = System.IO.File.GetLastWriteTime(typeof(App).Assembly.Location).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture); } catch { }
+            Write("Başladı · sürüm " + asm.Version + " (dosya " + built + ") · " + ScreenText() + " · kullanıcı " + Environment.UserDomainName + "\\" + Environment.UserName +
                   " · oturum " + System.Diagnostics.Process.GetCurrentProcess().SessionId + " · " + (Environment.Is64BitProcess ? "64" : "32") + " bit · .NET " + Environment.Version);
             try
             {
                 Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
                 Microsoft.Win32.SystemEvents.PowerModeChanged += OnPower;
+                Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplay;
             }
             catch { }
             _watch = new Thread(WatchLoop) { IsBackground = true, Name = "SccmTool.Yasam", Priority = ThreadPriority.BelowNormal };
@@ -141,6 +148,7 @@ namespace SccmTool.App
             {
                 Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
                 Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPower;
+                Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplay;
             }
             catch { }
             Write("Kapandı (normal çıkış, kod " + code + ") · çalışma süresi " + Span(DateTime.Now - StartedAt) + " · " + Snapshot());
@@ -161,6 +169,31 @@ namespace SccmTool.App
                 default: r = "Oturum değişti (" + e.Reason + ")"; break;
             }
             Write(r + " · " + Snapshot());
+            var h = SessionChanged;
+            if (h != null) { try { h(e.Reason); } catch (Exception ex) { DiagLog.Write("Oturum değişimi işlenemedi", ex); } }
+        }
+
+        private static string _lastScreen = "";
+        private static void OnDisplay(object s, EventArgs e)
+        {
+            string t = ScreenText();
+            if (t == _lastScreen) return;
+            _lastScreen = t;
+            Write("Ekran düzeni değişti: " + t);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern int GetSystemMetrics(int index);
+
+        /// <summary>Birincil ekran, tüm masaüstü alanı ve monitör sayısı.</summary>
+        public static string ScreenText()
+        {
+            try
+            {
+                return "ekran " + GetSystemMetrics(0) + "x" + GetSystemMetrics(1) + ", toplam " + GetSystemMetrics(78) + "x" + GetSystemMetrics(79) + ", " +
+                       GetSystemMetrics(80) + " monitör" + (GetSystemMetrics(0x1000) != 0 ? ", uzak oturum" : "");
+            }
+            catch { return "ekran ?"; }
         }
 
         private static void OnPower(object s, Microsoft.Win32.PowerModeChangedEventArgs e)

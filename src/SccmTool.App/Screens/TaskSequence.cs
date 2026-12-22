@@ -49,7 +49,7 @@ namespace SccmTool.App
             Defs = new ObservableCollection<TsDefRow>();
             TsNames = new ObservableCollection<string>();
             Distribution = new ObservableCollection<DistItem>();
-            InitResults(new ResultView("TaskSequence", Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "AD_Durumu", "AD_LastLogon", "SCCM_Kayit", "CcmExec_Durumu",
+            InitResults(new ResultView("TaskSequence", Cols.Make("Hostname", "DNS_Durumu", "Online_mi", "IP", "AD_Durumu", "AD_LastLogon", "SCCM_Kayit", "CcmExec_Durumu",
                 "Boundary_Groups", "OS_Build", "OS_Build_Anlik", "Son_Acilis", "Son_Kapanma", "Calisma_Suresi", "Uye_Koleksiyonlar", "TS_Durum", "TS_Adim", "TS_HataKodu", "TS_SonGuncelleme", "Son_Islem", "Islem_Sonucu", "Hata_Not")));
             Results.Changed += (s, e) => UpdateDistribution();
             Results.AutoRefreshAction = () =>

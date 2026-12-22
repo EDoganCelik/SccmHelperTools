@@ -150,6 +150,8 @@ namespace SccmTool.App
 
         private static int _modalDepth;
         private const int MaxModalDepth = 3;
+        /// <summary>Açık bir onay / ileti / dosya penceresi var mı.</summary>
+        internal static bool ModalOpen { get { return _modalDepth > 0; } }
 
         /// <summary>
         /// Her modal pencere (MessageBox, ShowDialog) aynı yığın üzerinde yeni bir mesaj döngüsü açar; zamanlayıcılar ve kuyruktaki

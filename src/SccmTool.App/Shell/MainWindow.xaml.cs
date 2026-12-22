@@ -41,6 +41,19 @@ namespace SccmTool.App
 
         private MainViewModel Vm { get { return DataContext as MainViewModel; } }
 
+        private SessionGuard _guard;
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            WindowGuard.Attach(this);
+            _guard = new SessionGuard(this, () =>
+            {
+                ClampLater();
+                if (Vm != null) Vm.RefreshShellLists();
+            });
+        }
+
         // ---------- yan paneller: sol kenardan sürükleyerek genişlik (kaydedilir) ----------
 
         private const double DefaultTargetsWidth = 275, DefaultCardWidth = 470, MinPanelWidth = 200, MinContentWidth = 420;
@@ -132,7 +145,7 @@ namespace SccmTool.App
             try
             {
                 var rb = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
-                h.S.Ui.WindowMaximized = WindowState == WindowState.Maximized;
+                h.S.Ui.WindowMaximized = (_guard != null ? _guard.EffectiveState : WindowState) == WindowState.Maximized;
                 if (!rb.IsEmpty && rb.Width >= MinWidth && rb.Height >= MinHeight)
                 {
                     h.S.Ui.WindowWidth = Math.Round(rb.Width);

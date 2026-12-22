@@ -88,7 +88,7 @@ namespace SccmTool.Core
                 {
                     try
                     {
-                        foreach (var o in site.Query(scope, "SELECT ResourceId, Name, Client, Active, Obsolete FROM SMS_R_System WHERE " + w))
+                        foreach (var o in site.Query(scope, "SELECT ResourceId, Name, Client, Active, Obsolete FROM SMS_R_System WHERE " + w).Consume())
                         {
                             var s = new SmsSystem
                             {
@@ -115,7 +115,7 @@ namespace SccmTool.Core
                     {
                         try
                         {
-                            foreach (var o in site.Query(scope, "SELECT " + cdrCols + " FROM SMS_CombinedDeviceResources WHERE " + w))
+                            foreach (var o in site.Query(scope, "SELECT " + cdrCols + " FROM SMS_CombinedDeviceResources WHERE " + w).Consume())
                             {
                                 string bg = o.HasProp("BoundaryGroups") ? o.Str("BoundaryGroups") : "(bu SCCM surumunde yok)";
                                 uint rid = WmiExt.ToUInt(o.Prop("ResourceID"));

@@ -60,8 +60,17 @@ namespace SccmTool.Core
         public DateTime? LastRefreshTime;
         public DateTime? LastMemberChangeTime;
         public int RefreshType;
+        /// <summary>Koleksiyonun (kurallar dahil) son değiştirilme zamanı.</summary>
+        public DateTime? LastChangeTime;
+        /// <summary>1 hazır; 2-5, 7, 8: üyelik şu an güncelleniyor / sırada.</summary>
+        public int CurrentStatus;
         public string LimitToCollectionName = "";
         public string Error = "";
+
+        public bool Updating { get { return CurrentStatus == 2 || CurrentStatus == 3 || CurrentStatus == 4 || CurrentStatus == 5 || CurrentStatus == 7 || CurrentStatus == 8; } }
+        /// <summary>Kurallar son üyelik güncellemesinden SONRA değişmiş: SCCM'nin üye listesi henüz eski.</summary>
+        public bool Stale { get { return LastChangeTime.HasValue && (!LastRefreshTime.HasValue || LastChangeTime.Value > LastRefreshTime.Value); } }
+        public string StatusText { get { return Updating ? "Güncelleniyor (SCCM üyeliği hesaplıyor)" : CurrentStatus == 1 ? "Hazır" : CurrentStatus == 6 ? "Siliniyor" : "Bilinmiyor (" + CurrentStatus + ")"; } }
 
         public string RefreshTypeText
         {
@@ -94,6 +103,31 @@ namespace SccmTool.Core
         public string Name = "";
         public bool IsDirect;
         public bool IsClient;
+        /// <summary>Direct üye görünüyor ama kuralı artık yok: biri koleksiyondan çıkarmış, SCCM üyeliği henüz güncellememiş.</summary>
+        public bool RuleRemoved;
+    }
+
+    /// <summary>Üye listesi + listenin ne kadar güncel olduğu (kurallar canlı okunur, üyelik son değerlendirmeden gelir).</summary>
+    public sealed class CollMemberList
+    {
+        public CollectionInfo Info = new CollectionInfo();
+        public List<CollMember> Members = new List<CollMember>();
+        /// <summary>Direct kuralı olan ama henüz üye görünmeyen cihazlar (kural adı).</summary>
+        public List<string> NotYetMembers = new List<string>();
+        /// <summary>Kurallar okunamadıysa nedeni (üye listesi yine gelir, işaretleme yapılmaz).</summary>
+        public string RulesError = "";
+
+        public int Removed { get { return Members.Count(m => m.RuleRemoved); } }
+        public bool OutOfDate { get { return Removed > 0 || NotYetMembers.Count > 0 || Info.Stale || Info.Updating; } }
+
+        /// <summary>direct: ResourceID -> kural adı (koleksiyonun ŞU ANKİ kuralları).</summary>
+        public void Mark(IDictionary<uint, string> direct)
+        {
+            var have = new HashSet<uint>();
+            foreach (var m in Members) { have.Add(m.ResourceId); m.RuleRemoved = m.IsDirect && !direct.ContainsKey(m.ResourceId); }
+            NotYetMembers = direct.Where(kv => !have.Contains(kv.Key)).Select(kv => string.IsNullOrEmpty(kv.Value) ? "ResourceID " + kv.Key.ToString(CultureInfo.InvariantCulture) : kv.Value)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+        }
     }
 
     /// <summary>Koleksiyon yönetimi (Invoke-CollectionChange ve yardımcıları + yeni salt-okur yetenekler).</summary>
@@ -298,13 +332,7 @@ namespace SccmTool.Core
                         }
                         if (refresh && res.Any(x => x.Changed))
                         {
-                            try
-                            {
-                                var inp = c.GetMethodParameters("RequestRefresh");
-                                inp["includesubcollections"] = false;
-                                c.InvokeMethod("RequestRefresh", inp, null);
-                                output.Refreshed = true;
-                            }
+                            try { RequestRefresh(c); output.Refreshed = true; }
                             catch { }
                         }
                     }
@@ -359,20 +387,90 @@ namespace SccmTool.Core
         /// <summary>Koleksiyon bilgi kartı (salt okur).</summary>
         public static CollectionInfo GetInfo(SmsSite site, string id)
         {
-            var info = new CollectionInfo { Id = id };
             try
             {
                 var c = GetCollection(site, site.Scope(), id);
-                if (c == null) { info.Error = "Koleksiyon bulunamadi"; return info; }
-                info.Name = c.Str("Name");
-                info.MemberCount = WmiExt.ToInt(c.Prop("MemberCount"));
-                info.LastRefreshTime = WmiDate.Parse(c.Prop("LastRefreshTime"));
-                info.LastMemberChangeTime = WmiDate.Parse(c.Prop("LastMemberChangeTime"));
-                info.RefreshType = WmiExt.ToInt(c.Prop("RefreshType"));
-                info.LimitToCollectionName = c.Str("LimitToCollectionName");
+                return c == null ? new CollectionInfo { Id = id, Error = "Koleksiyon bulunamadi" } : ReadInfo(c, id);
             }
-            catch (Exception ex) { info.Error = ex.Message; }
+            catch (Exception ex) { return new CollectionInfo { Id = id, Error = ex.Message }; }
+        }
+
+        private static CollectionInfo ReadInfo(ManagementObject c, string id)
+        {
+            return new CollectionInfo
+            {
+                Id = id,
+                Name = c.Str("Name"),
+                MemberCount = WmiExt.ToInt(c.Prop("MemberCount")),
+                LastRefreshTime = WmiDate.Parse(c.Prop("LastRefreshTime")),
+                LastMemberChangeTime = WmiDate.Parse(c.Prop("LastMemberChangeTime")),
+                LastChangeTime = WmiDate.Parse(c.Prop("LastChangeTime")),
+                CurrentStatus = WmiExt.ToInt(c.Prop("CurrentStatus")),
+                RefreshType = WmiExt.ToInt(c.Prop("RefreshType")),
+                LimitToCollectionName = c.Str("LimitToCollectionName")
+            };
+        }
+
+        // ---------- üyeliği güncelle (konsoldaki "Update Membership") ----------
+
+        private static void RequestRefresh(ManagementObject c)
+        {
+            using (var inp = c.GetMethodParameters("RequestRefresh"))
+            {
+                inp["includesubcollections"] = false;
+                using (var o = c.InvokeMethod("RequestRefresh", inp, null))
+                {
+                    var rv = o != null ? WmiExt.ToLong(o.Prop("ReturnValue")) : null;
+                    if (rv.HasValue && rv.Value != 0) throw new InvalidOperationException("RequestRefresh ReturnValue=" + rv.Value.ToString(CultureInfo.InvariantCulture));
+                }
+            }
+        }
+
+        /// <summary>
+        /// SCCM'den koleksiyon üyeliğini yeniden hesaplamasını ister ve son yenileme zamanı değişene kadar bekler. Kurallar DEĞİŞMEZ.
+        /// Dönüş: güncel bilgi; done=false ise istek gönderildi ama süre içinde bitmedi.
+        /// </summary>
+        public static CollectionInfo UpdateMembership(SmsSite site, string id, TimeSpan maxWait, System.Threading.CancellationToken ct, out bool done)
+        {
+            done = false;
+            var scope = site.Scope();
+            var c = GetCollection(site, scope, id);
+            if (c == null) throw new InvalidOperationException("Koleksiyon bulunamadi: " + id);
+            var info = ReadInfo(c, id);
+            var before = info.LastRefreshTime;
+            RequestRefresh(c);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (sw.Elapsed < maxWait)
+            {
+                if (ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(5))) break;   // iptal: istek gönderildi, yalnız bekleme biter
+                CollectionInfo now;
+                try { var c2 = GetCollection(site, scope, id); if (c2 == null) break; now = ReadInfo(c2, id); } catch { continue; }
+                info = now;
+                if (now.LastRefreshTime.HasValue && now.LastRefreshTime != before && !now.Updating) { done = true; break; }
+            }
             return info;
+        }
+
+        /// <summary>
+        /// Üyeler (SMS_FullCollectionMembership: SCCM'nin SON DEĞERLENDİRMESİ) + koleksiyonun şu anki direct kuralları. Kuralı silinmiş ama
+        /// hâlâ üye görünen cihazlar işaretlenir; böylece "silinmemiş" ile "silinmiş, SCCM henüz güncellememiş" ayırt edilir.
+        /// </summary>
+        public static CollMemberList GetMemberList(SmsSite site, string id)
+        {
+            var res = new CollMemberList();
+            var c = GetCollection(site, site.Scope(), id);
+            if (c == null) throw new InvalidOperationException("Koleksiyon bulunamadi: " + id);
+            Dictionary<uint, string> direct = null;
+            try
+            {
+                direct = new Dictionary<uint, string>();
+                foreach (var r in Rules(c)) if (IsDirectRule(r)) direct[WmiExt.ToUInt(r.Prop("ResourceID"))] = r.Str("RuleName");
+            }
+            catch (Exception ex) { direct = null; res.RulesError = ErrorText.Innermost(ex); }
+            res.Info = ReadInfo(c, id);
+            res.Members = GetMembers(site, id);
+            if (direct != null) res.Mark(direct);
+            return res;
         }
 
         /// <summary>Bağlı deployment'lar (SMS_DeploymentSummary). DeploymentIntent 1 = Zorunlu.</summary>
@@ -395,7 +493,7 @@ namespace SccmTool.Core
         public static List<CollMember> GetMembers(SmsSite site, string id)
         {
             var list = new List<CollMember>();
-            foreach (var m in site.Query("SELECT ResourceID, Name, IsDirect, IsClient FROM SMS_FullCollectionMembership WHERE CollectionID = '" + Wql.Escape(id) + "'"))
+            foreach (var m in site.Query("SELECT ResourceID, Name, IsDirect, IsClient FROM SMS_FullCollectionMembership WHERE CollectionID = '" + Wql.Escape(id) + "'").Consume())
             {
                 list.Add(new CollMember
                 {

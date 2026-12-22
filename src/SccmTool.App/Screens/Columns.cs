@@ -11,6 +11,7 @@ namespace SccmTool.App
             { "Hostname", P("Hostname", 140) },
             { "DNS_Durumu", P("DNS_Durumu", 130) },
             { "Online_mi", P("Online_mi", 130) },
+            { "IP", P("IP Adresi", 115) },
             { "AD_Durumu", P("AD_Durumu", 90) },
             { "AD_LastLogon", P("AD_LastLogon", 120) },
             { "Calisan_Servisler", P("Calisan_Servisler", 160) },
@@ -60,7 +61,7 @@ namespace SccmTool.App
             }).ToList();
         }
 
-        public static readonly string[] CheckBasic = { "DNS_Durumu", "Online_mi", "AD_Durumu", "AD_LastLogon" };
+        public static readonly string[] CheckBasic = { "DNS_Durumu", "Online_mi", "IP", "AD_Durumu", "AD_LastLogon" };
         public static readonly string[] Services = { "Calisan_Servisler", "Calismayan_Servisler", "CcmExec_Durumu" };
         public static readonly string[] Sccm = { "SCCM_Kayit", "Uye_Koleksiyonlar", "Boundary_Groups", "OS_Build" };
         public static readonly string[] Ts = { "TS_Durum", "TS_Adim", "TS_HataKodu", "TS_SonGuncelleme" };

@@ -53,7 +53,7 @@
         <TabControl SelectedIndex="{Binding TabIndex}">
 
             <!-- ================= DAĞITIM İZLEME ================= -->
-            <TabItem Header="Dağıtım İzleme (salt okur)">
+            <TabItem Header="Dağıtım İzleme">
                 <Grid Margin="0,6,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -73,6 +73,8 @@
                         </TextBox>
                         <Button Content="Getir (F5)" Command="{Binding RefreshSummariesCommand}" Style="{DynamicResource PrimaryButton}" Margin="6,0,0,0"
                                 ToolTip="SMS_DeploymentSummary: yalnız arama metnine uyan dağıtımlar (başarılı / devam / hata / bilinmiyor sayılarıyla)."/>
+                        <Button Content="Özetlemeyi çalıştır" Command="{Binding SummarizeCommand}" CommandParameter="{Binding SelectedItems, ElementName=summaryGrid}" Margin="6,0,0,0"
+                                ToolTip="Konsoldaki 'Run Summarization': SCCM'den seçili dağıtımların başarılı / hata / devam sayılarını yeniden hesaplamasını ister, bitince satırı ve açık cihaz listesini yeniler. Dağıtımın kendisi değişmez. Ctrl / Shift ile birden fazla seçilebilir."/>
                         <Button Content="Excel'e aktar" Command="{Binding ExportSummariesCommand}" Margin="6,0,0,0" ToolTip="Görünen (süzülmüş) dağıtım listesini .xlsx olarak kaydeder."/>
                         <Rectangle Width="1" Height="22" Fill="{DynamicResource LineBrush}" Margin="12,0" VerticalAlignment="Center"/>
                         <TextBlock Text="Sonuçlarda süz:" Style="{StaticResource Lbl}"/>
@@ -89,9 +91,21 @@
                         </TextBox>
                         <Button Content="Bul" Command="{Binding FindDeviceCommand}" Margin="6,0,0,0"/>
                     </WrapPanel>
-                    <TextBlock Grid.Row="1" Text="{Binding MonitorInfo}" Style="{DynamicResource Muted}" Margin="0,2,0,6" TextWrapping="Wrap"/>
+                    <StackPanel Grid.Row="1" Margin="0,2,0,6">
+                        <TextBlock Text="{Binding MonitorInfo}" Style="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding SummarizeText}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    </StackPanel>
 
-                    <DataGrid Grid.Row="2" ItemsSource="{Binding SummariesView}" SelectedItem="{Binding SelectedSummary}" Style="{StaticResource DpGrid}" SelectionMode="Single">
+                    <DataGrid x:Name="summaryGrid" Grid.Row="2" ItemsSource="{Binding SummariesView}" SelectedItem="{Binding SelectedSummary}" Style="{StaticResource DpGrid}" SelectionMode="Extended">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Özetlemeyi çalıştır (Run Summarization)"
+                                          Command="{Binding PlacementTarget.DataContext.SummarizeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItems, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <MenuItem Header="Cihaz durumunu getir"
+                                          Command="{Binding PlacementTarget.DataContext.LoadAssetsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.InputBindings>
                             <MouseBinding Gesture="LeftDoubleClick" Command="{Binding LoadAssetsCommand}"/>
                         </DataGrid.InputBindings>
@@ -269,6 +283,7 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Deployment adı" Binding="{Binding Name}" Width="260"/>
                                 <DataGridTextColumn Header="SUG" Binding="{Binding SugName}" Width="200"/>
+                                <DataGridTextColumn Header="Güncelleme" Binding="{Binding UpdatesText}" Width="160"/>
                                 <DataGridTextColumn Header="Oluşturma" Binding="{Binding CreatedText}" Width="115"/>
                                 <DataGridTextColumn Header="Başlangıç" Binding="{Binding StartText}" Width="115"/>
                                 <DataGridTextColumn Header="Deadline" Binding="{Binding DeadlineText}" Width="115"/>
@@ -332,7 +347,7 @@
                                         <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding DeadlineText}" IsEnabled="{Binding DeadCustomEnabled}" Margin="0,0,0,4" ToolTip="yyyy-MM-dd HH:mm"/>
                                         <StackPanel Grid.Row="2" Grid.ColumnSpan="3">
                                             <CheckBox Content="UTC (GMT) zaman kullan" IsChecked="{Binding UseGmt}"/>
-                                            <CheckBox Content="Rastgele dağıtım (RandomizationEnabled)" IsChecked="{Binding Randomize}"/>
+                                            <CheckBox Content="Rastgele dağıtım (RandomizationEnabled)" IsChecked="{Binding Randomize}" ToolTip="Açıkken istemciler deadline'dan sonra indirmeyi / kurulumu rastgele geciktirir (istemci ayarına göre en çok 2 saat). Konsoldan yapılan dağıtımda kapalıdır; hemen başlaması için kapalı bırakın."/>
                                             <CheckBox Content="Yumuşak deadline (SoftDeadlineEnabled)" IsChecked="{Binding SoftDeadline}"/>
                                         </StackPanel>
                                     </Grid>

@@ -28,8 +28,10 @@ namespace SccmTool.App
         private string _depText = "";
         private bool _validating;
         private int _tab;
-        private List<CollMember> _members;
-        private string _membersFor = "";
+        private string _membersFor = "";   // üye tablosunda gösterilen koleksiyon
+        private JobInfo _updateJob;
+        private string _membersNote = "", _updateText = "";
+        private bool _membersOld;
 
         public override string Title { get { return "Koleksiyonlar"; } }
         public override string Glyph { get { return ""; } }
@@ -44,6 +46,7 @@ namespace SccmTool.App
         public ICommand InfoCommand { get; private set; }
         public ICommand MembersCommand { get; private set; }
         public ICommand CompareCommand { get; private set; }
+        public ICommand UpdateMembershipCommand { get; private set; }
         public ICommand UndoCommand { get; private set; }
         public ICommand ReadMembershipCommand { get; private set; }
         public ICommand NewDefCommand { get; private set; }
@@ -59,12 +62,12 @@ namespace SccmTool.App
             Defs = new ObservableCollection<CollDefRow>();
             CollectionsList = new ObservableCollection<CollectionDef>();
             InitResults(new ResultView("Collections", Cols.Make("Hostname", "SCCM_Kayit", "Uye_Koleksiyonlar", "Boundary_Groups", "OS_Build", "Son_Islem", "Islem_Sonucu", "Yansima", "Hata_Not", "ResourceId")));
-            MembersView = new ResultView("CollMembers", new[] { new ColumnDef("Hostname", "Hostname", 180), new ColumnDef("ResourceId", "ResourceId", 110), new ColumnDef("Uyelik", "Uyelik", 160), new ColumnDef("Istemci", "Istemci", 90) })
-            { Module = Title, StateFunc = r => OpState.None };
+            MembersView = new ResultView("CollMembers", new[] { new ColumnDef("Hostname", "Hostname", 180), new ColumnDef("ResourceId", "ResourceId", 110), new ColumnDef("Uyelik", "Uyelik", 160), new ColumnDef("Istemci", "Istemci", 90), new ColumnDef("Kural", "Kural durumu", 360) })
+            { Module = Title, StateFunc = r => r["Kural"] == RemovedText ? OpState.Warn : OpState.None };
             CompareView = new ResultView("CollCompare", new[] { new ColumnDef("Hostname", "Hostname", 180), new ColumnDef("Karsilastirma", "Karsilastirma", 300) })
             {
                 Module = Title,
-                StateFunc = r => r["Karsilastirma"].StartsWith("Her iki", StringComparison.Ordinal) ? OpState.Ok : OpState.Warn
+                StateFunc = r => r["Karsilastirma"] == "Her ikisinde" ? OpState.Ok : OpState.Warn
             };
             SaveDefsCommand = new RelayCommand(SaveDefs, () => !_validating);
             AddCommand = new RelayCommand(() => Change(true), () => _selected != null && H.Connected);
@@ -72,6 +75,7 @@ namespace SccmTool.App
             InfoCommand = new RelayCommand(LoadInfo, () => _selected != null && H.Connected);
             MembersCommand = new RelayCommand(LoadMembers, () => _selected != null && H.Connected);
             CompareCommand = new RelayCommand(Compare, () => _selected != null && H.Connected);
+            UpdateMembershipCommand = new RelayCommand(UpdateMembership, () => _selected != null && H.Connected && !UpdatingMembership);
             UndoCommand = new RelayCommand(Undo, () => H.Connected);
             ReadMembershipCommand = new RelayCommand(ReadMembership, () => !IsBusy && H.Connected);
             NewDefCommand = new RelayCommand(NewDef, () => !_validating);
@@ -98,7 +102,7 @@ namespace SccmTool.App
         public CollectionDef SelectedCollection
         {
             get { return _selected; }
-            set { if (SetProperty(ref _selected, value)) { InfoText = ""; DeploymentText = ""; LoadInfo(); } }
+            set { if (SetProperty(ref _selected, value)) { InfoText = ""; DeploymentText = ""; UpdateText = ""; LoadInfo(); } }
         }
 
         public string InfoText { get { return _infoText; } private set { SetProperty(ref _infoText, value); } }
@@ -210,7 +214,9 @@ namespace SccmTool.App
                 var i = t.Item1;
                 InfoText = i.Error.Length > 0 ? "Bilgi alınamadı: " + i.Error :
                     i.Name + " [" + i.Id + "]\nÜye sayısı: " + i.MemberCount.ToString("N0", CultureInfo.CurrentCulture) +
-                    "\nSon yenileme: " + Fmt(i.LastRefreshTime) + "\nSon üyelik değişikliği: " + Fmt(i.LastMemberChangeTime) +
+                    "\nSon üyelik güncellemesi: " + Fmt(i.LastRefreshTime) + "\nSon üyelik değişikliği: " + Fmt(i.LastMemberChangeTime) +
+                    "\nKoleksiyon son değiştirilme: " + Fmt(i.LastChangeTime) + "\nDurum: " + i.StatusText +
+                    (i.Stale && !i.Updating ? "\n⚠ Koleksiyon son üyelik güncellemesinden sonra değiştirilmiş; üye listesi eski olabilir ('Üyeliği güncelle')." : "") +
                     "\nYenileme türü: " + i.RefreshTypeText + "\nSınırlayan koleksiyon: " + i.LimitToCollectionName;
                 if (t.Item2 == null) DeploymentText = "Deployment bilgisi alınamadı: " + t.Item3;
                 else if (t.Item2.Count == 0) DeploymentText = "Bağlı deployment yok.";
@@ -294,22 +300,102 @@ namespace SccmTool.App
             });
         }
 
+        // ---------- uyeligi guncelle (konsoldaki "Update Membership") ----------
+
+        public bool UpdatingMembership { get { return _updateJob != null && _updateJob.IsRunning; } }
+        public string UpdateText { get { return _updateText; } private set { SetProperty(ref _updateText, value); } }
+
+        /// <summary>
+        /// SCCM'den üyeliği yeniden hesaplamasını ister, bitmesini bekler; bilgi kartını ve (açıksa) üye listesini kendiliğinden yeniler.
+        /// Kurallara ve cihazlara dokunmaz; yalnız SCCM'nin üye listesini kurallarla eşitler.
+        /// </summary>
+        private void UpdateMembership()
+        {
+            var c = _selected;
+            if (c == null || UpdatingMembership || !H.RequireConnection()) return;
+            var site = H.Site;
+            if (H.Main.DryRun)
+            {
+                UpdateText = "DRY-RUN açık: üyelik güncelleme isteği gönderilmedi.";
+                H.Log(Module, "-", "Uyelik guncelle [" + c.Id + " " + c.Short + "] [DRY-RUN]", OpState.Warn, "istek gonderilmedi");
+                return;
+            }
+            UpdateText = "Üyelik güncelleme istendi, SCCM'nin bitirmesi bekleniyor...";
+            H.Log(Module, "-", "Uyelik guncelle [" + c.Id + " " + c.Short + "]", OpState.Ok, "istendi");
+            int maxMin = Math.Max(1, H.S.ReflectionMaxMin);
+            _updateJob = H.Jobs.StartSingle("Üyelik güncelleme: " + c.Short, Module, ct =>
+            {
+                bool done;
+                var info = CollectionService.UpdateMembership(site, c.Id, TimeSpan.FromMinutes(maxMin), ct, out done);
+                return Tuple.Create(info, done);
+            }, (t, err, cancelled) =>
+            {
+                bool shown = ReferenceEquals(c, _selected);
+                if (t == null)
+                {
+                    string why = cancelled ? "Bekleme iptal edildi (istek SCCM'ye gönderilmiş olabilir)." : "Üyelik güncellenemedi: " + err;
+                    if (shown) UpdateText = why;
+                    H.Log(Module, "-", "Uyelik guncelle [" + c.Id + " " + c.Short + "]", cancelled ? OpState.Warn : OpState.Fail, why);
+                    if (!cancelled) Ui.Error(c.Short + ": " + why);
+                    return;
+                }
+                string msg = t.Item2 ? "Üyelik güncellendi (" + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture) + ") · " + t.Item1.MemberCount.ToString("N0", CultureInfo.CurrentCulture) + " üye"
+                                     : "İstek gönderildi; SCCM " + maxMin + " dk içinde bitirmedi. Biraz sonra 'Koleksiyon bilgisini yenile'ye basın.";
+                H.Log(Module, "-", "Uyelik guncelle [" + c.Id + " " + c.Short + "]", t.Item2 ? OpState.Ok : OpState.Warn, msg);
+                H.Status(c.Short + ": " + msg);
+                if (!shown) return;
+                UpdateText = msg;
+                LoadInfo();
+                if (_membersFor == c.Id) LoadMembers(false);
+            });
+            CommandManager.InvalidateRequerySuggested();
+        }
+
         // ---------- uye listesi / karsilastirma ----------
 
-        private void LoadMembers()
+        private const string RemovedText = "Direct kurali SILINMIS; SCCM uyeligi henuz guncellenmemis";
+
+        /// <summary>Üye listesinin hangi ana ait olduğu ve kurallarla farkı.</summary>
+        public string MembersNote { get { return _membersNote; } private set { SetProperty(ref _membersNote, value); } }
+        /// <summary>true: liste kurallarla uyuşmuyor ya da koleksiyon sonradan değişmiş (uyarı rengi).</summary>
+        public bool MembersOld { get { return _membersOld; } private set { SetProperty(ref _membersOld, value); } }
+
+        private static string NoteOf(CollectionDef c, CollMemberList l)
+        {
+            var p = new List<string> { c.Short + ": " + l.Members.Count.ToString("N0", CultureInfo.CurrentCulture) + " üye · SCCM'nin son üyelik güncellemesi " + Fmt(l.Info.LastRefreshTime) };
+            if (l.Info.Updating) p.Add("SCCM üyeliği şu an güncelliyor");
+            if (l.Removed > 0) p.Add(l.Removed + " cihaz koleksiyondan ÇIKARILMIŞ (direct kuralı silinmiş) ama SCCM üyeliği güncellemediği için hâlâ üye görünüyor; tabloda işaretli");
+            if (l.NotYetMembers.Count > 0)
+                p.Add(l.NotYetMembers.Count + " cihazın direct kuralı var ama henüz üye değil (güncelleme bekliyor ya da sınırlayan koleksiyonda yok): " +
+                      string.Join(", ", l.NotYetMembers.Take(10)) + (l.NotYetMembers.Count > 10 ? " ..." : ""));
+            if (l.Info.Stale && l.Removed == 0 && l.NotYetMembers.Count == 0) p.Add("koleksiyon " + Fmt(l.Info.LastChangeTime) + " tarihinde değiştirilmiş; liste eski olabilir");
+            if (l.RulesError.Length > 0) p.Add("kurallar okunamadı, karşılaştırılamadı: " + l.RulesError);
+            return string.Join("\n", p);
+        }
+
+        private void LoadMembers() { LoadMembers(true); }
+
+        private void LoadMembers(bool openTab)
         {
             var c = _selected;
             if (c == null || !H.RequireConnection()) return;
             var site = H.Site;
             MembersView.Clear();
-            H.Jobs.StartSingle("Koleksiyon üyeleri: " + c.Short, Module, ct => CollectionService.GetMembers(site, c.Id), (list, err, cancelled) =>
+            MembersNote = c.Short + ": üyeler okunuyor..."; MembersOld = false;
+            H.Jobs.StartSingle("Koleksiyon üyeleri: " + c.Short, Module, ct => CollectionService.GetMemberList(site, c.Id), (list, err, cancelled) =>
             {
-                if (list == null) { Ui.Error("Koleksiyon üyeleri alınamadı: " + err); return; }
-                _members = list; _membersFor = c.Id;
-                foreach (var m in list)
-                    MembersView.Set(m.Name, new Dictionary<string, string> { { "ResourceId", m.ResourceId.ToString(CultureInfo.InvariantCulture) }, { "Uyelik", m.IsDirect ? "Direct" : "Diger (Sorgu / Include)" }, { "Istemci", m.IsClient ? "Var" : "Yok" } });
-                TabIndex = 1;
-                H.Status(c.Short + ": " + list.Count + " üye listelendi.");
+                if (list == null) { MembersNote = "Üyeler okunamadı."; Ui.Error("Koleksiyon üyeleri alınamadı: " + err); return; }
+                _membersFor = c.Id;
+                foreach (var m in list.Members)
+                    MembersView.Set(m.Name, new Dictionary<string, string>
+                    {
+                        { "ResourceId", m.ResourceId.ToString(CultureInfo.InvariantCulture) }, { "Uyelik", m.IsDirect ? "Direct" : "Diger (Sorgu / Include)" }, { "Istemci", m.IsClient ? "Var" : "Yok" },
+                        { "Kural", m.RuleRemoved ? RemovedText : m.IsDirect && list.RulesError.Length == 0 ? "Direct kurali var" : "" }
+                    });
+                MembersNote = NoteOf(c, list);
+                MembersOld = list.OutOfDate;
+                if (openTab) TabIndex = 1;
+                H.Status(c.Short + ": " + list.Members.Count + " üye listelendi" + (list.Removed > 0 ? ", " + list.Removed + " tanesinin kuralı silinmiş (güncelleme bekliyor)" : "") + ".");
             });
         }
 
@@ -319,25 +405,27 @@ namespace SccmTool.App
             if (c == null || !H.RequireConnection()) return;
             var targets = H.Targets.Valid.ToList();
             if (targets.Count == 0) { Ui.Warn("Karşılaştırma için Hedefler listesine cihaz girin."); return; }
-            Action<List<CollMember>> run = members =>
+            Action<CollMemberList> run = list =>
             {
+                var members = list.Members;
                 CompareView.Clear();
                 var mem = NameMap.Set();
-                foreach (var m in members) mem.Add(m.Name);
+                var gone = NameMap.Set();   // çıkarılmış ama SCCM'de hâlâ üye görünen
+                foreach (var m in members) { mem.Add(m.Name); if (m.RuleRemoved) gone.Add(m.Name); }
                 var tset = NameMap.Set();
                 foreach (var t in targets) tset.Add(HostName.Short(t));
                 foreach (var t in targets)
-                    CompareView.Set(t, new Dictionary<string, string> { { "Karsilastirma", mem.Contains(HostName.Short(t)) ? "Her ikisinde" : "Listede var, koleksiyonda yok" } });
+                    CompareView.Set(t, new Dictionary<string, string> { { "Karsilastirma", gone.Contains(HostName.Short(t)) ? "Koleksiyondan cikarilmis; SCCM uyeligi henuz guncellenmemis" : mem.Contains(HostName.Short(t)) ? "Her ikisinde" : "Listede var, koleksiyonda yok" } });
                 foreach (var m in members.Where(x => !tset.Contains(x.Name)))
-                    CompareView.Set(m.Name, new Dictionary<string, string> { { "Karsilastirma", "Koleksiyonda var, listede yok" } });
+                    CompareView.Set(m.Name, new Dictionary<string, string> { { "Karsilastirma", m.RuleRemoved ? "Listede yok; koleksiyondan cikarilmis, SCCM uyeligi henuz guncellenmemis" : "Koleksiyonda var, listede yok" } });
                 TabIndex = 2;
+                H.Status(c.Short + " karşılaştırıldı · SCCM'nin son üyelik güncellemesi " + Fmt(list.Info.LastRefreshTime) + (list.OutOfDate ? " (liste eski olabilir: 'Üyeliği güncelle')" : ""));
             };
-            if (_members != null && _membersFor == c.Id) { run(_members); return; }
+            // her seferinde SCCM'den okunur: önceki listelemeden kalan üyeler kullanılırsa sonradan yapılan değişiklik görünmez
             var site = H.Site;
-            H.Jobs.StartSingle("Karşılaştırma: " + c.Short, Module, ct => CollectionService.GetMembers(site, c.Id), (list, err, cancelled) =>
+            H.Jobs.StartSingle("Karşılaştırma: " + c.Short, Module, ct => CollectionService.GetMemberList(site, c.Id), (list, err, cancelled) =>
             {
                 if (list == null) { Ui.Error("Koleksiyon üyeleri alınamadı: " + err); return; }
-                _members = list; _membersFor = c.Id;
                 run(list);
             });
         }
@@ -381,6 +469,7 @@ namespace SccmTool.App
             yield return new PaletteCommand { Text = "Koleksiyona ekle…", Screen = Title, Execute = () => Change(true) };
             yield return new PaletteCommand { Text = "Koleksiyondan çıkar…", Screen = Title, Execute = () => Change(false) };
             yield return new PaletteCommand { Text = "Koleksiyonun üyelerini listele (seçili koleksiyon)", Screen = Title, Execute = LoadMembers };
+            yield return new PaletteCommand { Text = "Koleksiyon üyeliğini güncelle (Update Membership)", Screen = Title, Execute = UpdateMembership };
             yield return new PaletteCommand { Text = "Hedefleri koleksiyonla karşılaştır", Screen = Title, Execute = Compare };
             yield return new PaletteCommand { Text = "Son koleksiyon işlemini geri al", Screen = Title, Execute = Undo };
         }
